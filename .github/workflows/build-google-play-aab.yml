@@ -1,0 +1,105 @@
+name: Build Google Play AAB
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "public/**"
+      - "android/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.json"
+      - ".github/workflows/build-google-play-aab.yml"
+  workflow_dispatch:
+
+jobs:
+  google-play-bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Setup Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web assets
+        run: npm run build
+
+      - name: Sync Android
+        run: npx cap sync android
+
+      - name: Use CI Java
+        run: sed -i '/^org.gradle.java.home=/d' android/gradle.properties
+
+      - name: Build release Android App Bundle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease
+          unzip -t app/build/outputs/bundle/release/app-release.aab >/dev/null
+
+      - name: Check upload key configuration
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.TRIPLOGIX_UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.TRIPLOGIX_UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.TRIPLOGIX_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.TRIPLOGIX_UPLOAD_KEY_PASSWORD }}
+        run: |
+          if [ -n "$UPLOAD_KEYSTORE_BASE64" ] && [ -n "$UPLOAD_STORE_PASSWORD" ] && [ -n "$UPLOAD_KEY_ALIAS" ] && [ -n "$UPLOAD_KEY_PASSWORD" ]; then
+            echo "SIGNING_READY=true" >> "$GITHUB_ENV"
+          else
+            echo "SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "::warning::No upload keystore secrets configured. The generated AAB is UNSIGNED and cannot be submitted to Google Play."
+          fi
+
+      - name: Sign AAB using existing Google Play upload key
+        if: env.SIGNING_READY == 'true'
+        env:
+          UPLOAD_KEYSTORE_BASE64: ${{ secrets.TRIPLOGIX_UPLOAD_KEYSTORE_BASE64 }}
+          UPLOAD_STORE_PASSWORD: ${{ secrets.TRIPLOGIX_UPLOAD_STORE_PASSWORD }}
+          UPLOAD_KEY_ALIAS: ${{ secrets.TRIPLOGIX_UPLOAD_KEY_ALIAS }}
+          UPLOAD_KEY_PASSWORD: ${{ secrets.TRIPLOGIX_UPLOAD_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          printf '%s' "$UPLOAD_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/triplogix-upload.jks"
+          jarsigner \
+            -keystore "$RUNNER_TEMP/triplogix-upload.jks" \
+            -storepass:env UPLOAD_STORE_PASSWORD \
+            -keypass:env UPLOAD_KEY_PASSWORD \
+            -signedjar "$RUNNER_TEMP/TripLogix-Cliente-v1.1.0-20261025-signed.aab" \
+            android/app/build/outputs/bundle/release/app-release.aab \
+            "$UPLOAD_KEY_ALIAS"
+          jarsigner -verify -verbose -certs "$RUNNER_TEMP/TripLogix-Cliente-v1.1.0-20261025-signed.aab" > "$RUNNER_TEMP/signing-verification.txt"
+          grep -q 'jar verified' "$RUNNER_TEMP/signing-verification.txt"
+          rm -f "$RUNNER_TEMP/triplogix-upload.jks"
+
+      - name: Upload signed Google Play AAB
+        if: env.SIGNING_READY == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TripLogix-Cliente-GooglePlay-SIGNED-v1.1.0
+          path: ${{ runner.temp }}/TripLogix-Cliente-v1.1.0-20261025-signed.aab
+          if-no-files-found: error
+
+      - name: Upload unsigned bundle for signing offline
+        if: env.SIGNING_READY != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: TripLogix-Cliente-UNSIGNED-v1.1.0-REQUIRES-SIGNING
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
