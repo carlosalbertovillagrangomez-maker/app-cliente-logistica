@@ -1,0 +1,44 @@
+name: Stripe Connect sandbox - Cliente (no live payments)
+on:
+  push:
+    branches: [feature/stripe-connect-sandbox-10pct-2026-11-29]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  stripe-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Test financial split and production blocking
+        run: node --test tests/stripeConnectQuote.test.js
+      - name: Check serverless syntax
+        run: |
+          node --check api/setup-intent.js
+          node --check api/stripe/approve-quote.js
+          node --check api/stripe/accept-quote.js
+          node --check api/stripe/approve-final.js
+          node --check api/stripe/authorize.js
+          node --check api/stripe/capture.js
+          node --check api/stripe/settle.js
+          node --check api/stripe/cancel.js
+          node --check api/stripe/connect-onboard.js
+          node --check api/stripe/driver-status.js
+          node --check api/stripe/webhook.js
+          node --check server/stripe/security.js
+          node --check server/stripe/operations.js
+          node --check server/stripe/settlement.js
+      - name: Lint new financial modules
+        run: npx eslint --global process:readonly --global Buffer:readonly src/stripeConnectQuote.js src/StripeConnectSandboxPreview.jsx server/stripe/security.js server/stripe/operations.js server/stripe/settlement.js api/stripe api/setup-intent.js tests/stripeConnectQuote.test.js
+      - name: Build Cliente
+        run: npm run build

@@ -16,6 +16,7 @@ import { GoogleMap, useJsApiLoader, Autocomplete, Marker, Polyline } from '@reac
 
 // --- STRIPE ---
 import { loadStripe } from '@stripe/stripe-js';
+import StripeConnectSandboxPreview from './StripeConnectSandboxPreview.jsx';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { jsPDF } from 'jspdf';
 
@@ -2418,6 +2419,10 @@ function App() {
       }));
 
       const routePayload = {
+        // Identificador de expediente para futura correlación de pagos.
+        // El servidor financiero exige además identidad Firebase verificada:
+        // este campo por sí solo NO autoriza cargos ni transferencias.
+        clientId: currentUser.id,
         client: currentUser.name || 'Cliente',
         requestUser: currentUser.phone || '',
         clientPhone: currentUser.phone || '',
@@ -3593,6 +3598,7 @@ function App() {
             <div className="p-5 animate-[fadeIn_0.3s_ease-out]">
                 <h1 className="text-2xl font-black text-slate-800 tracking-tight mb-2">Billetera</h1>
                 <p className="text-sm text-slate-500 mb-6">Administra tus métodos de pago para los viajes.</p>
+                {import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true' && <StripeConnectSandboxPreview />}
 
                 {selectedPaymentTripId && (() => {
                     const paymentTrip = misViajes.find(item => item.id === selectedPaymentTripId);
