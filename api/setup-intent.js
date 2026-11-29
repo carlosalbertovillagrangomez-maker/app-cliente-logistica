@@ -1,5 +1,5 @@
-import {method,requireSandbox,safeId,verifyBoundUser,patchDocument,PaymentAccessError,errorReply} from './_stripe/security.js';
-import {testStripe} from './_stripe/operations.js';
+import {method,requireSandbox,safeId,verifyBoundUser,patchDocument,PaymentAccessError,errorReply} from '../server/stripe/security.js';
+import {testStripe} from '../server/stripe/operations.js';
 // Sustituye el archivo inválido src/api/setup-intent.js de la versión previa.
 // Nunca acepta teléfono o customerId arbitrarios como prueba de identidad.
 export default async function handler(req,res){
