@@ -133,7 +133,14 @@ export async function patchDocument(coll,id,fields){
 }
 export async function verifyBoundUser(req,collection,id){
   const identity=await verifiedIdentity(req);
+  // La relación UID -> expediente se verifica con un documento PRIVADO que
+  // ninguna app puede crear ni actualizar mediante Firestore SDK.
+  const binding=await getDocument('stripeIdentityBindings',identity.uid,false);
+  const key=collection==='clientes'?'clientId':collection==='conductores'?'driverId':null;
+  if(!key||!binding||binding.status!=='verified'||binding[key]!==id)
+    throw new PaymentAccessError(403,'Falta la verificación privada de identidad de Stripe');
   const record=await getDocument(collection,id);
-  if(record.authUid!==identity.uid)throw new PaymentAccessError(403,'Cuenta no vinculada a identidad Firebase verificada');
+  if(record.authUid&&record.authUid!==identity.uid)
+    throw new PaymentAccessError(403,'El expediente no coincide con Firebase Auth');
   return {identity,record};
 }
