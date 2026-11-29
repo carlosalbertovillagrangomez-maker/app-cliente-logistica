@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import {requireSandbox,PaymentAccessError,getDocument,patchDocument} from './security.js';
-import {calculateConnectQuote,captureAgainstAuthorization} from '../../src/stripeConnectQuote.js';
+import {calculateConnectQuote,captureAgainstAuthorization,POLICY_VERSION} from '../../src/stripeConnectQuote.js';
 
 export function testStripe(){
   requireSandbox();
@@ -35,12 +35,12 @@ export async function authorizedOrder(tripId){
 export function requireApprovedOrder(order){
   if(order.approvedByRole!=='triplogix_admin'||!order.approvedAt||!order.clientAcceptedAt)
     throw new PaymentAccessError(409,'Falta validación de tarifa y consentimiento del cliente');
-  if(!order.quote||order.quote.version!=='connect-mx-10-v1')
+  if(!order.quote||order.quote.version!==POLICY_VERSION)
     throw new PaymentAccessError(409,'Tarifa no generada por el servidor');
   const expected=quoteFor(order.baseFareCents);
   if(expected.totalCents!==order.totalCents||
      expected.driverCents!==order.driverCents||
-     expected.applicationFeeCents!==order.applicationFeeCents)
+     expected.commissionCents!==order.commissionCents)
     throw new PaymentAccessError(409,'La política de tarifa cambió; requiere nueva aceptación');
 }
 export async function createAuthorization({tripId,clientId,stripe}){
@@ -60,17 +60,18 @@ export async function createAuthorization({tripId,clientId,stripe}){
   if(order.paymentIntentId){
     const existing=await stripe.paymentIntents.retrieve(order.paymentIntentId);
     if(existing.livemode||existing.metadata?.tripId!==tripId||
-       existing.transfer_data?.destination!==accountId)
+       existing.metadata?.driverId!==order.driverId||existing.transfer_data?.destination)
       throw new PaymentAccessError(409,'Intento anterior no pertenece a la operación');
     return {id:existing.id,clientSecret:existing.client_secret,status:existing.status,quote:order.quote};
   }
   const created=await stripe.paymentIntents.create({
     amount:order.totalCents,currency:'mxn',
     payment_method_types:['card'],capture_method:'manual',
-    application_fee_amount:order.applicationFeeCents,
-    transfer_data:{destination:accountId},
+    // No transferir ahora: la comisión REAL se conoce tras la captura.
+    // Un segundo paso enviará total - 10% - fee real a la cuenta Connect.
     transfer_group:'triplogix_'+tripId,
-    metadata:{tripId,clientId,driverId:order.driverId,policy:'connect-mx-10-v1'}
+    metadata:{tripId,clientId,driverId:order.driverId,
+      connectDestination:accountId,policy:POLICY_VERSION}
   },{idempotencyKey:'triplogix-test-authorize-'+tripId+'-'+order.approvedAt});
   await patchDocument('stripeOrders',tripId,{
     paymentIntentId:created.id,authRequestedAt:new Date().toISOString(),
@@ -96,8 +97,7 @@ export async function captureTrip({tripId,adminUid,stripe}){
   });
   if(!final.allowed)throw new PaymentAccessError(409,'El total final supera la autorización. Solicita aceptación y nueva autorización; no se cobra automáticamente.');
   const captured=await stripe.paymentIntents.capture(pi.id,{
-    amount_to_capture:final.amountToCaptureCents,
-    application_fee_amount:final.applicationFeeCents
+    amount_to_capture:final.amountToCaptureCents
   },{idempotencyKey:'triplogix-test-capture-'+tripId+'-'+order.finalApprovedAt});
   await patchDocument('stripeOrders',tripId,{
     state:'capture_requested',
