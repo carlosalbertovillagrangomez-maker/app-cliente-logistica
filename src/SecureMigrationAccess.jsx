@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,
   sendEmailVerification,sendPasswordResetEmail,signOut} from 'firebase/auth';
-import {auth} from './firebase.js';
+import {auth,usingStagingFirebase} from './firebase.js';
 
 /**
  * Piloto de acceso seguro, exclusivamente en Preview con feature flag.
@@ -36,6 +36,7 @@ export default function SecureMigrationAccess({role,onLinked}){
     return true;
   };
   useEffect(()=>{
+    if(!usingStagingFirebase)return undefined;
     let alive=true;
     const unsubscribe=onAuthStateChanged(auth,async next=>{
       if(!alive)return;
@@ -106,6 +107,9 @@ export default function SecureMigrationAccess({role,onLinked}){
     await sendPasswordResetEmail(auth,email.trim());
     setNotice('Si el correo está registrado, recibirás instrucciones para restablecer la contraseña de Firebase.');
   });
+  if(!usingStagingFirebase)return <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
+    El acceso seguro de prueba está bloqueado hasta configurar un proyecto Firebase staging independiente. Ningún usuario se creará en Firebase de producción.
+  </div>;
   return <section className="mt-4 rounded-2xl border border-blue-200 bg-blue-50 p-4 text-left space-y-3">
     <button type="button" onClick={()=>setOpened(prev=>!prev)}
       className="w-full flex items-center justify-between text-xs font-black text-blue-900">
