@@ -41,14 +41,19 @@ test('impide IDs arbitrarios, roles distintos y claves débiles',()=>{
 test('producción y falta de bandera impiden invitar desde API',()=>{
   const original={...process.env};
   try{
+    process.env.FIREBASE_PROJECT_ID='triplogix-auth-staging-test';
     process.env.VERCEL_ENV='production';process.env.TRIPLOGIX_AUTH_MIGRATION_ENABLED='true';
     assert.equal(authMigrationEnabled(),false);
     process.env.VERCEL_ENV='preview';process.env.TRIPLOGIX_AUTH_MIGRATION_ENABLED='false';
     assert.equal(authMigrationEnabled(),false);
     process.env.TRIPLOGIX_AUTH_MIGRATION_ENABLED='true';
     assert.equal(authMigrationEnabled(),true);
+    process.env.FIREBASE_PROJECT_ID='sistema-transporte-dec9d';
+    assert.equal(authMigrationEnabled(),false);
+    delete process.env.FIREBASE_PROJECT_ID;
+    assert.equal(authMigrationEnabled(),false);
   }finally{
-    for(const k of ['VERCEL_ENV','TRIPLOGIX_AUTH_MIGRATION_ENABLED']){
+    for(const k of ['VERCEL_ENV','TRIPLOGIX_AUTH_MIGRATION_ENABLED','FIREBASE_PROJECT_ID']){
       if(original[k]===undefined)delete process.env[k];else process.env[k]=original[k];
     }
   }
