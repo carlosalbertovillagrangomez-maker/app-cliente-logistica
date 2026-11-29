@@ -1,5 +1,6 @@
 import { initializeApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
+import {getAuth} from 'firebase/auth';
 import {
   getMessaging,
   getToken,
@@ -23,6 +24,7 @@ const CHANNEL_ID = 'triplogix_client_alerts';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app);
+export const auth=getAuth(app);
 
 let nativeTokenCache = '';
 let webMessagingCache = null;
