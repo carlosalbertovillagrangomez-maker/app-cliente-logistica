@@ -5,7 +5,9 @@ import {
   Car, ShieldCheck, CheckCircle, Navigation, Phone, 
   Settings, X, Trash2, BellRing, Briefcase, MessageSquare, Send, CreditCard, CheckCircle2, FileText, Download, Share2, LocateFixed
 } from 'lucide-react';
-import { db, setupPushNotifications } from './firebase';
+import { db, auth, setupPushNotifications } from './firebase';
+import { signOut } from 'firebase/auth';
+import SecureMigrationAccess from './SecureMigrationAccess.jsx';
 import { collection, query, where, getDocs, addDoc, onSnapshot, updateDoc, doc, arrayUnion } from 'firebase/firestore';
 import { Capacitor } from '@capacitor/core';
 import { Filesystem, Directory } from '@capacitor/filesystem';
@@ -2722,6 +2724,17 @@ function App() {
               </button>
             )}
           </form>
+          {import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' && <SecureMigrationAccess role="cliente"
+            onLinked={profile=>{
+              // Reutiliza el MISMO expediente y sus viajes, no se crea otra ficha.
+              const safe={...profile};
+              delete safe.password;
+              setCurrentUser(safe);
+              setMustChangePassword(false);
+              cargarDatosPerfil(safe);
+              localStorage.setItem('client_session',JSON.stringify(safe));
+              if(safe.name)escucharMisViajes(safe.name);
+            }}/>}
           <p className="text-xs text-slate-500 mt-6 text-center font-medium">
             {isRegistering ? '¿Ya tienes cuenta? ' : '¿No tienes cuenta? '} 
             <button onClick={() => { setIsRegistering(!isRegistering); setError(''); }} type="button" className="text-orange-500 font-bold hover:text-orange-600 transition-colors">
@@ -3152,7 +3165,7 @@ function App() {
           </div>
           <div><p className={`text-[10px] font-bold uppercase tracking-widest flex items-center gap-1 ${isCorporate ? 'text-slate-800' : 'text-slate-400'}`}>{isCorporate ? <><Briefcase className="w-3 h-3"/> Corporativo</> : <><User className="w-3 h-3"/> Cliente</>}</p><h2 className="text-sm font-black text-slate-800 leading-tight">{currentUser?.name || 'Usuario'}</h2></div>
         </div>
-        <button onClick={() => { tripsUnsubscribeRef.current?.(); localStorage.removeItem('client_session'); setCurrentUser(null); }} className="p-2 bg-slate-50 text-slate-500 hover:text-red-500 rounded-full transition"><LogOut className="w-5 h-5" /></button>
+        <button onClick={() => { tripsUnsubscribeRef.current?.(); localStorage.removeItem('client_session'); void signOut(auth); setCurrentUser(null); }} className="p-2 bg-slate-50 text-slate-500 hover:text-red-500 rounded-full transition"><LogOut className="w-5 h-5" /></button>
       </div>
 
       <div className="flex-1 overflow-y-auto pb-24">
