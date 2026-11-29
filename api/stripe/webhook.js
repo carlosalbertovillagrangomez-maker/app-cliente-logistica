@@ -1,5 +1,5 @@
-import {requireSandbox,PaymentAccessError,errorReply,getDocument,patchDocument} from '../_stripe/security.js';
-import {testStripe} from '../_stripe/operations.js';
+import {requireSandbox,PaymentAccessError,errorReply,getDocument,patchDocument} from '../../server/stripe/security.js';
+import {testStripe} from '../../server/stripe/operations.js';
 
 export const config={api:{bodyParser:false}};
 
