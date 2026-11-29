@@ -6,7 +6,7 @@ export default async function handler(req,res){
   try{
     method(req,'GET');requireSandbox();
     const driverId=safeId(req.query?.driverId);
-    const {record}=await verifyBoundUser(req,'conductores',driverId);
+    await verifyBoundUser(req,'conductores',driverId);
     const accountRecord=await getDocument('stripeConnectDrivers',driverId,false);
     if(!accountRecord?.accountId)return res.status(200).json({
       connected:false,chargesEnabled:false,payoutsEnabled:false,detailsSubmitted:false,livemode:false
