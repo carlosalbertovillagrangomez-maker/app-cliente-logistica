@@ -2419,6 +2419,10 @@ function App() {
       }));
 
       const routePayload = {
+        // Identificador de expediente para futura correlación de pagos.
+        // El servidor financiero exige además identidad Firebase verificada:
+        // este campo por sí solo NO autoriza cargos ni transferencias.
+        clientId: currentUser.id,
         client: currentUser.name || 'Cliente',
         requestUser: currentUser.phone || '',
         clientPhone: currentUser.phone || '',
