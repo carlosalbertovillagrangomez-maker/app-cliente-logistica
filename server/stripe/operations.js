@@ -60,7 +60,9 @@ export async function createAuthorization({tripId,clientId,stripe}){
   if(order.paymentIntentId){
     const existing=await stripe.paymentIntents.retrieve(order.paymentIntentId);
     if(existing.livemode||existing.metadata?.tripId!==tripId||
-       existing.metadata?.driverId!==order.driverId||existing.transfer_data?.destination)
+       existing.metadata?.driverId!==order.driverId||
+       existing.metadata?.connectDestination!==accountId||
+       existing.transfer_data?.destination)
       throw new PaymentAccessError(409,'Intento anterior no pertenece a la operación');
     return {id:existing.id,clientSecret:existing.client_secret,status:existing.status,quote:order.quote};
   }
