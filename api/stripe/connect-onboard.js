@@ -1,4 +1,4 @@
-import {method,requireSandbox,safeId,verifyBoundUser,patchDocument,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
+import {method,requireSandbox,safeId,verifyBoundUser,getDocument,patchDocument,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
 export default async function handler(req,res){
   cors(req,res);
@@ -9,7 +9,8 @@ export default async function handler(req,res){
     const {record}=await verifyBoundUser(req,'conductores',driverId);
     if(record.status==='Inactivo')throw new PaymentAccessError(403,'Conductor inactivo');
     const stripe=testStripe();
-    let accountId=record.stripeConnectAccountId;
+    const accountRecord=await getDocument('stripeConnectDrivers',driverId,false);
+    let accountId=accountRecord?.accountId;
     if(!accountId){
       const acc=await stripe.accounts.create({
         type:'express',country:'MX',
@@ -18,7 +19,8 @@ export default async function handler(req,res){
         metadata:{triplogixDriverId:driverId}
       },{idempotencyKey:'triplogix-test-connect-'+driverId});
       accountId=acc.id;
-      await patchDocument('conductores',driverId,{stripeConnectAccountId:accountId});
+      await patchDocument('stripeConnectDrivers',driverId,{accountId,driverId,
+        environment:'test',createdAt:new Date().toISOString()});
     }
     const returnUrl=process.env.STRIPE_TEST_DRIVER_RETURN_URL;
     const refreshUrl=process.env.STRIPE_TEST_DRIVER_REFRESH_URL;
