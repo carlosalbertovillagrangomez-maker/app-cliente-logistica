@@ -10,7 +10,7 @@ import {
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications } from '@capacitor/push-notifications';
 
-const firebaseConfig = {
+const productionFirebaseConfig = {
   apiKey: 'AIzaSyDCWNc2Lqh4Girn2PHU4Xiy9e-O2JCa8Gk',
   authDomain: 'sistema-transporte-dec9d.firebaseapp.com',
   projectId: 'sistema-transporte-dec9d',
@@ -18,6 +18,23 @@ const firebaseConfig = {
   messagingSenderId: '779301031888',
   appId: '1:779301031888:web:e70a41af33d02fad27b3d5'
 };
+ 
+// El piloto de identidad usa un proyecto Firebase de PRUEBA totalmente separado.
+// Sin TODAS las variables, se mantiene configuración histórica y el panel de
+// migración rechaza crear usuarios por seguridad.
+const stagingConfig = {
+  apiKey: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_API_KEY,
+  authDomain: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_AUTH_DOMAIN,
+  projectId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_PROJECT_ID,
+  storageBucket: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_STORAGE_BUCKET,
+  messagingSenderId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_MESSAGING_SENDER_ID,
+  appId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_APP_ID
+};
+export const usingStagingFirebase =
+  import.meta.env.MODE !== 'production' &&
+  Object.values(stagingConfig).every(value=>typeof value==='string'&&value.trim().length>0) &&
+  stagingConfig.projectId !== 'sistema-transporte-dec9d';
+const firebaseConfig = usingStagingFirebase?stagingConfig:productionFirebaseConfig;
 
 const VAPID_KEY = 'RfcfCzSCQyC5wI1obDI4iGhE9HSjHRGxE_5sy0di42s';
 const CHANNEL_ID = 'triplogix_client_alerts';
