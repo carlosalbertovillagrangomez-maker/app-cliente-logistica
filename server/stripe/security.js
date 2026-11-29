@@ -60,7 +60,8 @@ export async function verifiedIdentity(req){
   const cert=(await firebaseCerts())[h.kid];
   if(!cert||!crypto.verify('RSA-SHA256',Buffer.from(parts[0]+'.'+parts[1]),cert,Buffer.from(parts[2],'base64url')))
     throw new PaymentAccessError(401,'Firma Firebase incorrecta');
-  return {uid:p.sub,admin:p.admin===true};
+  return {uid:p.sub,admin:p.admin===true,email:typeof p.email==='string'?p.email:'',
+    emailVerified:p.email_verified===true};
 }
 let oauth={token:'',until:0};
 function serviceAccount(){
@@ -70,7 +71,7 @@ function serviceAccount(){
     throw new PaymentAccessError(503,'La cuenta de servicio no coincide con Firebase');
   return data;
 }
-async function firestoreToken(){
+export async function firestoreToken(){
   if(oauth.token&&Date.now()<oauth.until)return oauth.token;
   const acc=serviceAccount(),t=now();
   const head=enc(JSON.stringify({alg:'RS256',typ:'JWT'}));
