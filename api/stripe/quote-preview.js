@@ -1,4 +1,4 @@
-import {method,PaymentAccessError,errorReply} from '../_stripe/security.js';
+import {method,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
 import {calculateConnectQuote} from '../../src/stripeConnectQuote.js';
 export default function handler(req,res){
   try{
