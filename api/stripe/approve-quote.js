@@ -16,7 +16,8 @@ export default async function handler(req,res){
     await patchDocument('stripeOrders',tripId,{
       tripId,clientId:route.clientId,driverId:route.driverId,
       quote,baseFareCents,totalCents:quote.totalCents,driverCents:quote.driverCents,
-      applicationFeeCents:quote.applicationFeeCents,currency:'mxn',
+      commissionCents:quote.commissionCents,estimatedStripeFeeCents:quote.estimatedProcessingCents,
+      currency:'mxn',
       approvedAt,approvedBy:actor.uid,approvedByRole:'triplogix_admin',
       state:'waiting_for_customer_acceptance',clientAcceptedAt:null
     });
