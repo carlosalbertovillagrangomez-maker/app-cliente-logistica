@@ -5,7 +5,7 @@ import {
   Car, ShieldCheck, CheckCircle, Navigation, Phone, 
   Settings, X, Trash2, BellRing, Briefcase, MessageSquare, Send, CreditCard, CheckCircle2, FileText, Download, Share2, LocateFixed
 } from 'lucide-react';
-import { db, auth, setupPushNotifications } from './firebase';
+import { db, auth, usingStagingFirebase, setupPushNotifications } from './firebase';
 import { signOut } from 'firebase/auth';
 import SecureMigrationAccess from './SecureMigrationAccess.jsx';
 import { collection, query, where, getDocs, addDoc, onSnapshot, updateDoc, doc, arrayUnion } from 'firebase/firestore';
@@ -1668,7 +1668,7 @@ function App() {
   }, [driverDetailsTrip?.id, driverDetailsTrip?.driverId]);
 
   useEffect(() => {
-    const savedUser = localStorage.getItem('client_session');
+    const savedUser = usingStagingFirebase ? null : localStorage.getItem('client_session');
     if (savedUser) {
       try {
         const parsedUser = JSON.parse(savedUser);
@@ -2307,7 +2307,8 @@ function App() {
     setLoading(true);
     try {
       const userRef = doc(db, "clientes", currentUser.id);
-      const updatedData = { name: name.trim(), phone: phone.trim(), password, type: accountType };
+      const updatedData = { name: name.trim(), phone: phone.trim(),
+        ...(usingStagingFirebase?{}:{password}),type: accountType };
       await updateDoc(userRef, updatedData);
       const updatedUser = { ...currentUser, ...updatedData };
       setCurrentUser(updatedUser);
@@ -2698,7 +2699,7 @@ function App() {
               {isRegistering ? 'Crea tu cuenta' : 'Ingresa para pedir un viaje'}
             </p>
           </div>
-          <form onSubmit={handleAuth} className="space-y-4">
+          {!usingStagingFirebase&&<form onSubmit={handleAuth} className="space-y-4">
             {isRegistering && (
               <><div className="relative"><User className="absolute left-3 top-3.5 w-5 h-5 text-slate-400"/><input type="text" placeholder="Nombre completo" className="w-full pl-10 p-3 rounded-xl bg-slate-50 border border-slate-200 text-slate-800 text-sm outline-none focus:border-orange-500 focus:ring-4 focus:ring-orange-500/10 transition-all font-medium" value={name} onChange={e=>setName(e.target.value)} required /></div><div className="relative"><Briefcase className="absolute left-3 top-3.5 w-5 h-5 text-slate-400"/><select className="w-full pl-10 p-3 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none font-bold text-slate-600 focus:border-orange-500 focus:ring-4 focus:ring-orange-500/10 transition-all" value={accountType} onChange={e=>setAccountType(e.target.value)}><option value="Individual">Cuenta Individual (Personal)</option><option value="Empresa">Cuenta Empresa (Corporativo)</option></select></div></>
             )}
@@ -2723,7 +2724,7 @@ function App() {
                 ¿Olvidaste tu contraseña? <span className="text-orange-500">Recuperar cuenta</span>
               </button>
             )}
-          </form>
+          </form>}
           {import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' && <SecureMigrationAccess role="cliente"
             onLinked={profile=>{
               // Reutiliza el MISMO expediente y sus viajes, no se crea otra ficha.
@@ -3150,7 +3151,7 @@ function App() {
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Nombre</label><input type="text" className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-orange-500" value={name} onChange={e=>setName(e.target.value)} required /></div>
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">WhatsApp</label><input type="tel" className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-orange-500" value={phone} onChange={e=>setPhone(e.target.value)} required /></div>
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Tipo de Cuenta</label><select className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none font-bold text-slate-600 focus:border-orange-500" value={accountType} onChange={e=>setAccountType(e.target.value)}><option value="Individual">Cuenta Individual (Muestra Precios)</option><option value="Empresa">Cuenta Empresa (Solo Logística)</option></select></div>
-                    <div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Contraseña</label><input type="text" className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-orange-500" value={password} onChange={e=>setPassword(e.target.value)} required /></div>
+                    {!usingStagingFirebase&&<div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Contraseña</label><input type="password" className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-orange-500" value={password} onChange={e=>setPassword(e.target.value)} required /></div>}
                     <button type="submit" disabled={loading} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-black p-3.5 rounded-xl flex items-center justify-center transition shadow-lg shadow-slate-800/30 mt-2">{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'GUARDAR CAMBIOS'}</button>
                 </form>
             </div>
