@@ -1,4 +1,4 @@
-import {sandboxEnabled} from '../_stripe/security.js';
+import {sandboxEnabled} from '../../server/stripe/security.js';
 export default function handler(req,res){
   if(req.method!=='GET')return res.status(405).json({error:'Método no permitido'});
   res.setHeader('Cache-Control','no-store');
