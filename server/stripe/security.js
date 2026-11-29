@@ -65,7 +65,7 @@ export async function verifiedIdentity(req){
 let oauth={token:'',until:0};
 function serviceAccount(){
   let data={};
-  try{data=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON||'{}');}catch{}
+  try{data=JSON.parse(process.env.FIREBASE_SERVICE_ACCOUNT_JSON||'{}');}catch{data=null;}
   if(!data.private_key||!data.client_email||data.project_id!==process.env.FIREBASE_PROJECT_ID)
     throw new PaymentAccessError(503,'La cuenta de servicio no coincide con Firebase');
   return data;
