@@ -1,5 +1,5 @@
-import {method,requireSandbox,safeId,verifyBoundUser,PaymentAccessError,errorReply,cors} from '../_stripe/security.js';
-import {testStripe} from '../_stripe/operations.js';
+import {method,requireSandbox,safeId,verifyBoundUser,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
+import {testStripe} from '../../server/stripe/operations.js';
 export default async function handler(req,res){
   cors(req,res);
   if(req.method==='OPTIONS')return res.status(204).end();
