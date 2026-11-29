@@ -1,5 +1,5 @@
-import {method,requireSandbox,safeId,verifyBoundUser,PaymentAccessError,errorReply} from '../_stripe/security.js';
-import {createAuthorization,testStripe} from '../_stripe/operations.js';
+import {method,requireSandbox,safeId,verifyBoundUser,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
+import {createAuthorization,testStripe} from '../../server/stripe/operations.js';
 export default async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
