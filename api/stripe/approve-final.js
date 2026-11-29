@@ -1,5 +1,5 @@
 import {method,requireSandbox,verifiedIdentity,safeId,getDocument,patchDocument,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
-import {captureAgainstAuthorization,} from '../../src/stripeConnectQuote.js';
+import {captureAgainstAuthorization} from '../../src/stripeConnectQuote.js';
 import {pricingPolicy} from '../../server/stripe/operations.js';
 export default async function handler(req,res){
   try{
