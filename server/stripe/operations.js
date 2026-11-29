@@ -50,8 +50,8 @@ export async function createAuthorization({tripId,clientId,stripe}){
   if(!['Aceptada','Asignada'].includes(route.status))
     throw new PaymentAccessError(409,'Para autorizar el viaje debe estar asignado');
   requireApprovedOrder(order);
-  const driver=await getDocument('conductores',order.driverId);
-  const accountId=driver.stripeConnectAccountId;
+  const connected=await getDocument('stripeConnectDrivers',order.driverId,false);
+  const accountId=connected?.accountId;
   if(typeof accountId!=='string'||!/^acct_[A-Za-z0-9]+$/.test(accountId))
     throw new PaymentAccessError(409,'Conductor sin cuenta Stripe Connect de prueba');
   const account=await stripe.accounts.retrieve(accountId);
