@@ -1,4 +1,4 @@
-import {method,requireSandbox,safeId,verifyBoundUser,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
+import {method,requireSandbox,safeId,verifyBoundUser,getDocument,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
 export default async function handler(req,res){
   cors(req,res);
@@ -7,10 +7,11 @@ export default async function handler(req,res){
     method(req,'GET');requireSandbox();
     const driverId=safeId(req.query?.driverId);
     const {record}=await verifyBoundUser(req,'conductores',driverId);
-    if(!record.stripeConnectAccountId)return res.status(200).json({
+    const accountRecord=await getDocument('stripeConnectDrivers',driverId,false);
+    if(!accountRecord?.accountId)return res.status(200).json({
       connected:false,chargesEnabled:false,payoutsEnabled:false,detailsSubmitted:false,livemode:false
     });
-    const account=await testStripe().accounts.retrieve(record.stripeConnectAccountId);
+    const account=await testStripe().accounts.retrieve(accountRecord.accountId);
     if(account.livemode)throw new PaymentAccessError(409,'No se puede consultar una cuenta real');
     return res.status(200).json({
       connected:true,chargesEnabled:account.charges_enabled===true,
