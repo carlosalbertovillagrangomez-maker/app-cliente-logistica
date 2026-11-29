@@ -1,76 +1,66 @@
-# TRIPLOGIX · Stripe Connect | Fase I, sólo sandbox
-Fecha: 29 de noviembre de 2026. Rama de trabajo aislada.
+# TRIPLOGIX / Stripe Connect — Fase I (únicamente sandbox)
+Última actualización: 29 de noviembre de 2026
+**Versión de política: connect-mx-mauricio-10-after-fees-v2.**
+Esta versión sustituye completamente la política anterior de tarifas infladas y cargos por destino.
 
-## Modelo autorizado
-- Comisión de TRIPLOGIX: 10% de TARIFA BASE.
-- Parte del conductor: 90% de TARIFA BASE.
-- Costos de procesamiento incorporados en una TARIFA FINAL ÚNICA aceptada por el cliente antes de autorizar; no cobrar un recargo extra por tarjeta.
-- Stripe destination charge con capture_method=manual, transfer_data.destination del conductor, application_fee_amount = TOTAL_FINAL - (90% BASE).
-- Lo que Stripe transfiere al conductor no es automáticamente un depósito bancario; depende de su saldo y calendario.
-- La parte de TRIPLOGIX en Stripe cubre primero procesamiento e IVA, dejando 10% de base como beneficio NETO ESTIMADO. Tarjeta internacional, Connect, IVA y tasas contractuales pueden alterar ese neto.
-- El cobro final no puede superar el importe autorizado. Si supera, hay que solicitar un nuevo consentimiento/autorización. No incrementar cargos silenciosamente.
-- La tarifa básica no puede calcularse ni aprobarse por el conductor de manera financiera; la app actual genera precios operativos, aún no firmados en el servidor.
+## Regla de negocio APROBADA por el usuario
+- El CLIENTE ve y acepta una tarifa FINAL total única (no se agrega nada al autorizar/capturar).
+- MAURICIO / TRIPLOGIX conserva exactamente el **10% de ese TOTAL capturado**, antes de ajustes por devoluciones o impuestos propios del negocio.
+- STRIPE cobra sus comisiones de procesamiento y el impuesto aplicable.
+- CONDUCTOR recibe el **90% restante MENOS las comisiones reales de Stripe**, mediante Stripe Connect.
+- Ejemplo ilustrativo con cargo de $100 MXN, comisión de plataforma $10, procesamiento $7.10 e impuesto $1.14: al conductor $81.76; la plataforma retiene $10.00.
+- La tarifa de $100 del ejemplo ya es el precio final. NO sumar $8.24 al cliente ni etiquetar $81.76 como depósito bancario.
+- Otros cargos de Connect, ajustes, reembolsos, impuestos del transportista y disputas requieren conciliación propia y acuerdos legales; pueden afectar el resultado contable. La comisión de transacción en \`balance_transaction.fee\` debe incluir los cargos pertinentes; verificarlo frente a Stripe en TEST antes de operar.
 
-## Estado: NO ACTIVAR CARGOS REALES
-La rama incluye los endpoints de sandbox, calculadora, simulador visual y protecciones.
-El backend rechaza Vercel production, claves sk_live_ y el estado sin la bandera STRIPE_CONNECT_SANDBOX_ENABLED=true. El UI de Cliente sólo muestra un SIMULADOR con la bandera VITE_TRIPLOGIX_STRIPE_SANDBOX=true. Ninguna transferencia real se ha probado ni activado.
+## Implementación técnica corregida
+- Modelo: **separate charges and transfers** (cobro a la plataforma, transferencia posterior).
+- **No utilizar** \`application_fee_amount\` ni \`transfer_data.destination\` en el PaymentIntent inicial, ya que enviaría el 90% al conductor antes de conocer la comisión real y la plataforma pagaría la comisión de Stripe.
+- \`POST /api/stripe/approve-quote\`: despacho valida un precio total y crea orden privada.
+- \`POST /api/stripe/accept-quote\`: el cliente acepta la cantidad final exacta.
+- \`POST /api/stripe/authorize\`: crea PaymentIntent \`capture_method=manual\`, sin transferencias automáticas. Requiere identidad Firebase y cuenta Connect verificada.
+- \`POST /api/stripe/approve-final\`: despacho aprueba el total definitivo igual o menor al autorizado.
+- \`POST /api/stripe/capture\`: captura únicamente el total aprobado; sin transferencia al conductor.
+- \`POST /api/stripe/webhook\`: confirma captura firmada y registra \`captured_pending_settlement\`.
+- \`POST /api/stripe/settle\`: administración financiera revisa, valida PaymentIntent \`succeeded\`, obtiene el cargo expandido y su \`balance_transaction.fee\` **real**, calcula \`total - 10% - fee\`, y crea transferencia \`tr_*\` con \`source_transaction\` e idempotency key, asociada al conductor y viaje.
+- \`GET /api/stripe/driver-status\`: consulta estado de cuenta Connect.
+- \`POST /api/stripe/cancel\`: cancela una autorización antes de capturar. Cargo capturado requiere otro flujo de reembolso / reversión y conciliación.
+- \`POST /api/setup-intent\`: alta segura de método de pago de test, no permite sesión local.
+- \`POST /api/stripe/quote-preview\`: ilustración; nunca autoriza dinero.
 
-### Bloqueantes antes del piloto
-1. Las apps actuales inician sesión con contraseña en Firestore/localStorage. NO es identidad financiera; migrar a Firebase Authentication y verificar tokens firmados.
-2. Crear en una colección PRIVADA stripeIdentityBindings/{firebaseUid} con status=verified, clientId o driverId, registrada y revisada por el administrador. No aceptar UID/IDs sólo desde el teléfono.
-3. Hacer inmutables (desde cliente) la creación de rutas, clientId, driverId, tarifas y estado de pago. Hoy las rutas Cliente aún se crean con SDK Firebase en el navegador, por lo que un clientId escrito por el propio usuario NO prueba propiedad. Este branch agrega clientId por compatibilidad, pero NO lo considera autorización.
-4. Aislar totalmente las colecciones financieras para que los clientes no puedan leer ni escribirlas mediante Firestore SDK:
-   stripeIdentityBindings, stripeConnectDrivers, stripeCustomers, stripeOrders, stripeWebhookEvents.
-5. Crear y aprobar orden de pago desde un motor tarifario seguro. Durante el piloto requiere custom claim admin=true y confirmación del precio por despacho; posteriormente pasar a tarifa firmada automáticamente por el servidor.
-6. Terminar interfaz real Stripe.js PaymentElement para confirmar un PaymentIntent en el navegador, incluido 3DS. El simulador instalado NO hace confirmCardPayment.
-7. Probar reversión de transferencia, reembolso, disputa, fallo de pago, autorización vencida y webhooks duplicados. Verificar políticas fiscales, legales y tarifas de Stripe Connect México.
+## Invariantes de seguridad
+- **Producción desactivada** mediante \`requireSandbox()\`: sólo Vercel Preview con \`STRIPE_CONNECT_SANDBOX_ENABLED=true\` y \`sk_test_...\`. \`sk_live_...\` se rechaza.
+- La app Cliente usa actualmente sesión local y credenciales históricas en Firestore: **NO** hay autorización financiera válida hasta migrar Firebase Authentication.
+- Todas las APIs monetarias exigen FirebaseAuth JWT firmado y vinculación del UID en \`stripeIdentityBindings/{uid}\` con \`status=verified\`, más cuenta asociada a \`clientId\` o \`driverId\`.
+- La tarifa autorizada y el evento Stripe se guardan exclusivamente en colecciones **privadas** (stripeOrders, stripeWebhookEvents, stripeCustomers, stripeConnectDrivers, stripeIdentityBindings); bloquear lectura/escritura directa de apps Firebase SDK mediante reglas adecuadas.
+- La ruta debe tener \`clientId\` auténtico verificado por backend. Hoy se crea desde cliente vía Firestore SDK: requiere reglas, escritura por servidor o validación de propietario antes del piloto.
+- Todas las cifras son centavos enteros MXN. Nunca permitir un pago mayor que la autorización, ni transferencia antes del webhook.
+- Usar \`idempotencyKey\` de Stripe para evitar cobros y transferencias dobles; verificar concurrencia y reinicios de proceso.
+- Confirmar antes del piloto que **Stripe Connect soporta cargos separados y transferencias** para la cuenta/país México y que los gastos/impuestos pertinentes aparezcan en la fuente de conciliación utilizada.
+- Los \`fee\` extras (Connect, payout, movimientos separables) que NO estén incluidos en balance_transaction requieren conciliación adicional y una decisión contractual sobre su deducción del conductor; no inventar que ya se descontaron.
 
-### Endpoints de prueba en proyecto Cliente
-- GET /api/stripe/config: configuración visible y bloqueo.
-- POST /api/stripe/quote-preview: estimación didáctica, no crea dinero.
-- POST /api/stripe/approve-quote: despacho aprueba base y publica tarifa para aceptación.
-- POST /api/stripe/accept-quote: cliente acepta precio exacto.
-- POST /api/stripe/authorize: Stripe PaymentIntent test con captura manual; conductor Connect en estado habilitado.
-- POST /api/stripe/approve-final: despacho acepta importe final dentro de autorización.
-- POST /api/stripe/capture: despacho solicita captura; webhook confirma status.
-- POST /api/stripe/cancel: libera autorización de viaje cancelado, no hace reembolsos de cargo ya pagado.
-- POST /api/stripe/webhook: firma estricta y cuerpo RAW, idempotencia y consulta estado actual.
-- POST /api/setup-intent: sustituto seguro del endpoint previo, requiere identidad verificada.
-- POST /api/stripe/connect-onboard: identidad Conductor y cuenta Stripe Express TEST.
-- GET /api/stripe/driver-status: estado de Connect; no muestra saldo no conciliado.
+## Variables SÓLO en Vercel Preview del proyecto Cliente
+\`STRIPE_CONNECT_SANDBOX_ENABLED=true\`, \`STRIPE_SECRET_KEY=sk_test_...\`,
+\`STRIPE_TEST_WEBHOOK_SECRET=whsec_...\`, \`FIREBASE_PROJECT_ID=...\`,
+\`FIREBASE_SERVICE_ACCOUNT_JSON=...\`, \`STRIPE_TEST_ALLOWED_ORIGINS=...\`,
+\`STRIPE_TEST_DRIVER_RETURN_URL=https://...\`,
+\`STRIPE_TEST_DRIVER_REFRESH_URL=https://...\`,
+\`STRIPE_TEST_PROCESSING_RATE_BPS=360\`,
+\`STRIPE_TEST_PROCESSING_FIXED_CENTS=300\`,
+\`STRIPE_TEST_PROCESSING_TAX_BPS=1600\`,
+\`STRIPE_TEST_CONNECT_FEE_CENTS=0\`.
+Las últimas cuatro variables se usan únicamente para **previsualizar** un estimado, NUNCA para repartir dinero realmente capturado.
 
-### Entornos Vercel Preview, NUNCA Production
-Configurar en el proyecto Cliente Preview:
-STRIPE_CONNECT_SANDBOX_ENABLED=true
-STRIPE_SECRET_KEY=sk_test_... (no pegar aquí ni subir a GitHub)
-STRIPE_TEST_WEBHOOK_SECRET=whsec_...
-STRIPE_TEST_PROCESSING_RATE_BPS=360 (ilustración, validar con Stripe)
-STRIPE_TEST_PROCESSING_FIXED_CENTS=300 (ilustración)
-STRIPE_TEST_PROCESSING_TAX_BPS=1600 (ejemplo IVA sobre comisión, verificar)
-STRIPE_TEST_CONNECT_FEE_CENTS=0 (ajustar de acuerdo con contrato)
-STRIPE_TEST_DRIVER_RETURN_URL=https://... (ruta test HTTPS)
-STRIPE_TEST_DRIVER_REFRESH_URL=https://... (ruta test HTTPS)
-STRIPE_TEST_ALLOWED_ORIGINS=https://... (sólo orígenes explícitos)
-FIREBASE_PROJECT_ID=sistema-transporte-dec9d
-FIREBASE_SERVICE_ACCOUNT_JSON=... (secreto servidor, con mínimo permiso)
-VITE_TRIPLOGIX_STRIPE_SANDBOX=true (sólo para vista de prueba)
+**No compartir claves privadas en chat, repositorio ni WhatsApp.**
+En Conductor Preview configurar \`VITE_TRIPLOGIX_STRIPE_SANDBOX=true\` y
+\`VITE_STRIPE_TEST_API_BASE=https://URL_DE_PREVIEW_CLIENTE\`.
 
-Proyecto Conductor Preview:
-VITE_TRIPLOGIX_STRIPE_SANDBOX=true
-VITE_STRIPE_TEST_API_BASE=https://URL_PREVIEW_CLIENTE
+## Pruebas obligatorias
+1. \`node --test tests/stripeConnectQuote.test.js\`: 10% Mauricio, fee Stripe al conductor, 100→10+8.24+81.76, no doble recargo, captura parcial, rechazo montos inválidos y bloqueo live.
+2. \`npx eslint\` de módulos modificados, \`node --check\` endpoints, \`npm run build\`.
+3. Stripe TEST end-to-end: identidad Firebase, tarifa aceptada, PaymentIntent manual, \`requires_capture\`, finalizar viaje, revisar tarifa, capturar, webhook, \`balance_transaction.fee\`, transfer \`tr_*\`, saldo de plataforma y cuenta Conductor.
+4. Reintentos y webhooks desordenados; ningún giro duplicado. Probar cancelaciones antes de capturar, cambio de conductor, monto superior al autorizado, fee elevado, tarjetas internacionales y cuenta Connect no validada.
+5. Antes de producción: migración de autenticación, reglas de seguridad, conciliación y reversión de transferencias, 3DS, políticas de cancelación, motor tarifario en servidor, revisión fiscal/legal y autorización expresa del propietario.
 
-**Reglas Firestore**: antes de probar, adaptar en la configuración existente las siguientes denegaciones:
-match /stripeIdentityBindings/{id} { allow read, write: if false; }
-match /stripeConnectDrivers/{id} { allow read, write: if false; }
-match /stripeCustomers/{id} { allow read, write: if false; }
-match /stripeOrders/{id} { allow read, write: if false; }
-match /stripeWebhookEvents/{id} { allow read, write: if false; }
-No aplicar sin revisar toda la jerarquía y reglas existentes. El backend usa la cuenta de servicio por IAM, no permisos de cliente.
-
-### Prueba secuencial sugerida
-CI de ambas ramas → activar identidad verificada → onboarding Connect TEST → tarifa aprobada → aceptación informada → PaymentIntent TEST manual → autenticación 3DS cuando proceda → requires_capture → viaje Finalizado → aprobación final → captura → webhook firmado → registro de pago y reparto → caso cancelación y vencimiento.
-Si no hay Firebase Auth o cuenta de servicio, los endpoints deben devolver 401/403/423/503 y NO ejecutar acciones monetarias.
-Stripe autorización típicamente caduca a los pocos días; consultar capture_before antes de ejecutar el viaje. No autorizar al programar una fecha futura si todavía no se ha asignado el conductor.
-
-### Fuera de alcance en esta rama
-Activación de dinero real, cambios de Firestore Rules, migración de contraseñas heredadas, conciliación fiscal, interfaz de pagos con tarjeta autenticada, captura automática sin revisión, reembolsos, nuevas APK/AAB y Play Store. Se requieren pruebas reales sólo después de autorización explícita.
+## Estado real del trabajo
+Este código permanece en **rama de prueba / PR borrador**, no fusionado ni desplegado a producción.
+El usuario realizó una transacción de TEST en el Dashboard, pero **no hay prueba end-to-end de las aplicaciones TRIPLOGIX** ni transferencia automatizada completada desde esta nueva API.
