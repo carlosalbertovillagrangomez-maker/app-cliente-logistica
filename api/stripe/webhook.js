@@ -15,7 +15,7 @@ async function readRaw(req){
 }
 const eventStatus=status=>{
   switch(status){
-    case 'succeeded':return 'paid';
+    case 'succeeded':return 'captured_pending_settlement';
     case 'requires_capture':return 'authorized';
     case 'canceled':return 'canceled';
     case 'requires_payment_method':return 'failed';
@@ -51,11 +51,12 @@ export default async function handler(req,res){
     // no puedan devolver una orden de paid a authorized.
     const pi=await stripe.paymentIntents.retrieve(object.id);
     if(pi.livemode)throw new PaymentAccessError(400,'Pago real no permitido');
-    const state=eventStatus(pi.status);
+    const state=order.settlementTransferId&&pi.status==='succeeded'
+      ?'allocated_to_driver':eventStatus(pi.status);
     await patchDocument('stripeOrders',tripId,{
       state,providerStatus:pi.status,providerUpdatedAt:new Date().toISOString(),
       lastStripeEventId:event.id,
-      ...(state==='paid'?{paidAt:new Date().toISOString(),capturedCents:pi.amount_received||0}:{})
+      ...(pi.status==='succeeded'?{paidAt:new Date().toISOString(),capturedCents:pi.amount_received||0}:{})
     });
     await patchDocument('stripeWebhookEvents',event.id,{
       type:event.type,tripId,paymentIntentId:pi.id,processedAt:new Date().toISOString(),state
