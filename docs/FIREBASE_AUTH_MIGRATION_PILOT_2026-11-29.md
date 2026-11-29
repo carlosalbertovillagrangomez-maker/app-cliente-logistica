@@ -1,3 +1,27 @@
+# Seguridad crítica — SOLO FIREBASE STAGING (actualización 29/11)
+
+El piloto **NO** debe crear identidades ni escribir vínculos en \`sistema-transporte-dec9d\` (Firebase operativo). El panel de acceso seguro queda BLOQUEADO si la app no tiene las SEIS variables de un proyecto Firebase staging distinto y \`VITE_TRIPLOGIX_AUTH_MIGRATION=true\`. El backend rechaza \`FIREBASE_PROJECT_ID=sistema-transporte-dec9d\`, incluso desde Vercel Preview.
+
+Crear primero un proyecto Firebase separado, por ejemplo \`triplogix-staging-...\`, habilitar Email/Password y Firestore, y crear expedientes ficticios sin datos sensibles para probar la migración. Antes de configurar variables del servidor, auditar sus reglas Firestore y negar todo acceso de SDK cliente a colecciones privadas. No copiar datos personales reales a staging sin autorización y controles adecuados.
+
+**Variables de ambas aplicaciones SOLO Vercel Preview**:
+- \`VITE_TRIPLOGIX_AUTH_MIGRATION=true\`
+- \`VITE_TRIPLOGIX_FIREBASE_STAGING_API_KEY=...\`
+- \`VITE_TRIPLOGIX_FIREBASE_STAGING_AUTH_DOMAIN=...\`
+- \`VITE_TRIPLOGIX_FIREBASE_STAGING_PROJECT_ID=...\`
+- \`VITE_TRIPLOGIX_FIREBASE_STAGING_STORAGE_BUCKET=...\`
+- \`VITE_TRIPLOGIX_FIREBASE_STAGING_MESSAGING_SENDER_ID=...\`
+- \`VITE_TRIPLOGIX_FIREBASE_STAGING_APP_ID=...\`
+
+**Backend Cliente Vercel Preview**:
+- \`FIREBASE_PROJECT_ID\` debe ser el mismo proyecto STAGING, distinto al operativo.
+- \`FIREBASE_SERVICE_ACCOUNT_JSON\` debe pertenecer al proyecto STAGING.
+- \`TRIPLOGIX_AUTH_MIGRATION_ENABLED=true\`, \`TRIPLOGIX_MIGRATION_SIGNING_KEY\` y \`TRIPLOGIX_MIGRATION_ALLOWED_ORIGINS\` según el resto de esta guía.
+
+La configuración Firebase histórica se conserva para las aplicaciones actuales y para operar sin activar el piloto. La creación de identidades reales del proyecto operativo y el corte definitivo del login antiguo requerirán una migración posterior, explícitamente autorizada, con reglas auditadas y plan de recuperación.
+
+---
+
 # TRIPLOGIX - Plan de migración segura de usuarios a Firebase Authentication
 Fecha: 29/11/2026. Fase: **piloto en ramas de prueba, sin cambios en producción**.
 Aplicaciones: Cliente y Conductor; backend compartido alojado en proyecto Vercel Cliente Preview.
