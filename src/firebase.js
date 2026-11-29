@@ -31,7 +31,7 @@ const stagingConfig = {
   appId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_APP_ID
 };
 export const usingStagingFirebase =
-  import.meta.env.MODE !== 'production' &&
+  import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' &&
   Object.values(stagingConfig).every(value=>typeof value==='string'&&value.trim().length>0) &&
   stagingConfig.projectId !== 'sistema-transporte-dec9d';
 const firebaseConfig = usingStagingFirebase?stagingConfig:productionFirebaseConfig;
