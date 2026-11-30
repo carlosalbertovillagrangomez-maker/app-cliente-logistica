@@ -95,3 +95,25 @@ jobs:
         run: |
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
+  browser-startup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Build QA with intentionally incomplete configuration
+        env:
+          VITE_TRIPLOGIX_AUTH_MIGRATION: 'true'
+        run: npm run build
+      - name: Install isolated browser test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/triplogix-browser" --ignore-scripts --no-audit --no-fund playwright@1.65.1
+          node "$RUNNER_TEMP/triplogix-browser/node_modules/playwright/cli.js" install --with-deps --only-shell chromium
+      - name: Verify mobile and desktop startup does not fall back to operational Firebase
+        run: node tests/blockedStartup.browser.js "$RUNNER_TEMP/triplogix-browser/node_modules/playwright/index.mjs"
