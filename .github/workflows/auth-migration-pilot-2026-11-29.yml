@@ -1,0 +1,38 @@
+name: Firebase Auth secure migration pilot - Cliente
+on:
+  push:
+    branches: [feature/firebase-auth-identity-pilot-2026-11-29]
+  pull_request:
+    branches: [feature/stripe-connect-sandbox-10pct-2026-11-29]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - name: Verify migration invites and financial regressions
+        run: node --test tests/stripeAuthMigration.test.js tests/stripeConnectQuote.test.js tests/workloadIdentity.test.js tests/stripeRouter.test.js
+      - name: Validate private APIs
+        run: |
+          node --check server/stripe/workloadIdentity.js
+          node --check server/stripe/security.js
+          for file in api/stripe/*.js handlers/stripe/*.js api/stripe-router.js api/setup-intent.js; do node --check "$file" || exit 1; done
+          node --check server/authMigration/invite.js
+          node --check server/authMigration/service.js
+          node --check api/auth-migration/claim.js
+          node --check api/auth-migration/me.js
+          node --check scripts/create-auth-migration-invite.mjs
+      - name: Lint new migration code
+        run: npx eslint src/SecureMigrationAccess.jsx server/authMigration api/auth-migration scripts/create-auth-migration-invite.mjs tests/stripeAuthMigration.test.js server/stripe/workloadIdentity.js server/stripe/security.js api/stripe handlers/stripe api/stripe-router.js api/setup-intent.js tests/workloadIdentity.test.js tests/stripeRouter.test.js
+      - name: Build Cliente web
+        run: npm run build

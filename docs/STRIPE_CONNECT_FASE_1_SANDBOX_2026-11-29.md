@@ -1,3 +1,7 @@
+# Actualización WIF (29/11/2026)
+
+El backend compartido Cliente Preview usa identidad temporal Vercel OIDC → Google STS → IAM Credentials → Firestore. No se genera ni configura una clave privada JSON. La cuenta y proveedor están fijados exclusivamente a triplogix-auth-staging, proyecto 932126690715, pool triplogix-vercel-staging, proveedor vercel-cliente-preview, cuenta triplogix-staging-backend. Conductor consume el backend Cliente; no necesita duplicar credenciales ni endpoints. Requiere OIDC habilitado en Vercel, IAM Credentials y STS habilitados, permiso de suplantación y acceso mínimo Firestore. No activar pagos hasta verificar reglas, datos ficticios y pruebas E2E. Producción y claves Stripe live siguen bloqueadas. La prueba de unidad usa respuestas simuladas; no sustituye una comprobación real.
+
 # TRIPLOGIX / Stripe Connect — Fase I (únicamente sandbox)
 Última actualización: 29 de noviembre de 2026
 **Versión de política: connect-mx-mauricio-10-after-fees-v2.**
@@ -41,7 +45,7 @@ Esta versión sustituye completamente la política anterior de tarifas infladas 
 ## Variables SÓLO en Vercel Preview del proyecto Cliente
 \`STRIPE_CONNECT_SANDBOX_ENABLED=true\`, \`STRIPE_SECRET_KEY=sk_test_...\`,
 \`STRIPE_TEST_WEBHOOK_SECRET=whsec_...\`, \`FIREBASE_PROJECT_ID=...\`,
-\`FIREBASE_SERVICE_ACCOUNT_JSON=...\`, \`STRIPE_TEST_ALLOWED_ORIGINS=...\`,
+\`IDENTIDAD_TEMPORAL_WIF (sin variable JSON)=...\`, \`STRIPE_TEST_ALLOWED_ORIGINS=...\`,
 \`STRIPE_TEST_DRIVER_RETURN_URL=https://...\`,
 \`STRIPE_TEST_DRIVER_REFRESH_URL=https://...\`,
 \`STRIPE_TEST_PROCESSING_RATE_BPS=360\`,

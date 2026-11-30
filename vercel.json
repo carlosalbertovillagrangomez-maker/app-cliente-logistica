@@ -1,0 +1,40 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/stripe/accept-quote",
+      "destination": "/api/stripe-router?_triplogix_action=accept-quote"
+    },
+    {
+      "source": "/api/stripe/approve-final",
+      "destination": "/api/stripe-router?_triplogix_action=approve-final"
+    },
+    {
+      "source": "/api/stripe/approve-quote",
+      "destination": "/api/stripe-router?_triplogix_action=approve-quote"
+    },
+    {
+      "source": "/api/stripe/authorize",
+      "destination": "/api/stripe-router?_triplogix_action=authorize"
+    },
+    {
+      "source": "/api/stripe/cancel",
+      "destination": "/api/stripe-router?_triplogix_action=cancel"
+    },
+    {
+      "source": "/api/stripe/capture",
+      "destination": "/api/stripe-router?_triplogix_action=capture"
+    },
+    {
+      "source": "/api/stripe/connect-onboard",
+      "destination": "/api/stripe-router?_triplogix_action=connect-onboard"
+    },
+    {
+      "source": "/api/stripe/driver-status",
+      "destination": "/api/stripe-router?_triplogix_action=driver-status"
+    },
+    {
+      "source": "/api/stripe/settle",
+      "destination": "/api/stripe-router?_triplogix_action=settle"
+    }
+  ]
+}

@@ -1,6 +1,7 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,verifiedIdentity,safeId,getDocument,patchDocument,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
 import {quoteFor} from '../../server/stripe/operations.js';
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
     const actor=await verifiedIdentity(req);
@@ -23,4 +24,4 @@ export default async function handler(req,res){
     });
     return res.status(200).json({tripId,quote,approvedAt,state:'waiting_for_customer_acceptance'});
   }catch(error){return errorReply(res,error);}
-}
+});
