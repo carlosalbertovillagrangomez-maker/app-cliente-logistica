@@ -102,7 +102,11 @@ node deploy/neubox/tests/parity.mjs
 node deploy/neubox/tests/http-smoke.mjs
 ```
 
-CI PHP 8.4/8.5 pasó con 19 escenarios offline y 12 verificaciones HTTP. También pasan 31 pruebas Node Cliente, 2 de Conductor y 87 de Despachador; las tres aplicaciones compilan. El lint de módulos nuevos pasa, pero el lint general conserva bloqueos previos: Cliente 44 errores/4 advertencias, Conductor 42/10 y Despachador 53/7. Los hallazgos de la auditoría operativa se documentaron privadamente; no hay aprobación para LIVE.
+CI PHP 8.4/8.5 pasó con 19 escenarios offline y 12 verificaciones HTTP. La continuación del 30 de noviembre resolvió los errores de lint general en las tres aplicaciones. Pasan 35 pruebas Node Cliente, 13 de Conductor y 87 de Despachador; las tres aplicaciones compilan. Permanecen advertencias de dependencias de hooks (1, 10 y 6), sin reglas de seguridad deshabilitadas. Los hallazgos de la auditoría operativa se documentaron privadamente; LIVE sigue técnicamente bloqueado hasta completar las pruebas y la migración.
+
+Las dependencias se actualizaron y los tres `npm audit` completos devolvieron **0 vulnerabilidades** el 30 de noviembre. Capacitor Android/Core usa 8.6.3, Assets 4.0.0; gRPC se fija a una versión 1.x corregida mediante `overrides` y SheetJS del Despachador se obtiene del tarball oficial 0.20.3. Los workflows QA verifican auditoría, tests, lint y build; Cliente y Conductor incorporan compilación Android sin publicación ni APK distribuible. Las actualizaciones nativas todavía necesitan pruebas en dispositivo.
+
+Si se solicita el piloto con variables Firebase incompletas o un proyecto/dominio incompatible, Cliente y Conductor bloquean su arranque y nunca seleccionan el proyecto operativo como fallback. Se añadió una política limitada de lectura Staging, con **19 escenarios Emulator correctos**, en `security/`; todavía no fue publicada. Cliente consulta viajes por `clientId` y la vista saneada del conductor por viaje. Esta política no habilita las escrituras operativas heredadas: ver `security/README.md`.
 
 `PHP_BINARY` permite seleccionar PHP CLI. Los escenarios usan transporte y repositorio de prueba: comprueban contratos, criptografía y fallos, **no constituyen pruebas integrales contra una cuenta Stripe ni contra Google Cloud**. La prueba de paridad utiliza directamente `src/stripeConnectQuote.js` y las invitaciones emitidas por `server/authMigration/invite.js`.
 

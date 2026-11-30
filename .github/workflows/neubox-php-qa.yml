@@ -19,12 +19,31 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - name: Audit dependencies
+        run: npm audit --audit-level=moderate
       - run: node --test tests/*.test.js
       - name: Lint complete repository
         run: npx eslint .
       - name: Build application
         if: always()
         run: npm run build
+  firestore-rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Verify isolated staging rules against the local emulator
+        run: npx --yes firebase-tools@15.37.0 emulators:exec --project demo-triplogix-security --config firebase.staging.json --only firestore "node --test security/firestore.staging.test.mjs"
   php:
     runs-on: ubuntu-latest
     strategy:
@@ -48,3 +67,31 @@ jobs:
         run: node deploy/neubox/tests/parity.mjs
       - name: Verify HTTP locks and source isolation
         run: node deploy/neubox/tests/http-smoke.mjs
+  android-compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Build isolated QA shell for native compilation
+        env:
+          VITE_TRIPLOGIX_AUTH_MIGRATION: 'true'
+        run: npm run build
+      - run: npx cap sync android
+      - name: Normalize local Java setting for CI
+        run: sed -i '/^org.gradle.java.home=/d' android/gradle.properties
+      - name: Compile Android with patched Capacitor
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon

@@ -1583,11 +1583,12 @@ function App() {
       setDriverDetailsLoading(true);
 
       const unsubscribe = onSnapshot(
-          doc(db, 'conductores', driverDetailsTrip.driverId),
+          doc(db, usingStagingFirebase ? 'tripDriverViews' : 'conductores',
+              usingStagingFirebase ? driverDetailsTrip.id : driverDetailsTrip.driverId),
           (snapshot) => {
               if (snapshot.exists()) {
                   setDriverDetails(mergeDriverDetails(driverDetailsTrip, {
-                      id: snapshot.id,
+                      id: usingStagingFirebase ? driverDetailsTrip.driverId : snapshot.id,
                       ...snapshot.data()
                   }));
                   setDriverDetailsError('');
@@ -1616,7 +1617,7 @@ function App() {
         setCurrentUser(parsedUser);
         setMustChangePassword(Boolean(parsedUser?.passwordResetRequired));
         cargarDatosPerfil(parsedUser);
-        if (parsedUser && parsedUser.name) escucharMisViajes(parsedUser.name); 
+        if (parsedUser && parsedUser.name) escucharMisViajes(parsedUser.name, parsedUser.id);
       } catch { localStorage.removeItem('client_session'); }
     }
   }, []);
@@ -1697,12 +1698,14 @@ function App() {
     );
   };
 
-  const escucharMisViajes = (clientName) => {
-    if (!clientName) return;
+  const escucharMisViajes = (clientName, clientId) => {
+    const field = usingStagingFirebase ? 'clientId' : 'client';
+    const value = usingStagingFirebase ? clientId : clientName;
+    if (!value) return;
 
     tripsUnsubscribeRef.current?.();
 
-    const q = query(collection(db, 'rutas'), where('client', '==', clientName));
+    const q = query(collection(db, 'rutas'), where(field, '==', value));
     tripsUnsubscribeRef.current = onSnapshot(q, (snapshot) => {
       const viajes = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
       viajes.sort((a, b) => new Date(b.createdDate || 0) - new Date(a.createdDate || 0));
@@ -2226,7 +2229,7 @@ function App() {
         const docRef = await addDoc(collection(db, "clientes"), newUser);
         const userData = { id: docRef.id, ...newUser };
         setCurrentUser(userData); localStorage.setItem('client_session', JSON.stringify(userData));
-        escucharMisViajes(userData.name);
+        escucharMisViajes(userData.name, userData.id);
       } else {
         const q = query(collection(db, "clientes"), where("phone", "==", phone.trim()));
         const snap = await getDocs(q);
@@ -2237,7 +2240,7 @@ function App() {
         setMustChangePassword(Boolean(userData?.passwordResetRequired));
         cargarDatosPerfil(userData);
         localStorage.setItem('client_session', JSON.stringify(userData));
-        escucharMisViajes(userData.name);
+        escucharMisViajes(userData.name, userData.id);
       }
     } catch (err) { setError(err.message); }
     setLoading(false);
@@ -2671,7 +2674,7 @@ function App() {
               setMustChangePassword(false);
               cargarDatosPerfil(safe);
               localStorage.setItem('client_session',JSON.stringify(safe));
-              if(safe.name)escucharMisViajes(safe.name);
+              if(safe.id)escucharMisViajes(safe.name, safe.id);
             }}/>}
           <p className="text-xs text-slate-500 mt-6 text-center font-medium">
             {isRegistering ? '¿Ya tienes cuenta? ' : '¿No tienes cuenta? '} 

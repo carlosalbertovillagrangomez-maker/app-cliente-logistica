@@ -7,7 +7,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 export default defineConfig([
   globalIgnores(['dist', 'respaldo_cliente_20260717_231255/**']),
   {
-    files: ['**/*.{js,jsx}'],
+    files: ['**/*.{js,jsx,mjs}'],
     extends: [
       js.configs.recommended,
       reactHooks.configs.flat.recommended,
@@ -28,7 +28,7 @@ export default defineConfig([
   },
   // Módulos privados de Vercel y pruebas: Node.js, no navegador.
   {
-    files: ['api/**/*.js', 'handlers/**/*.js', 'server/**/*.js', 'tests/**/*.js', 'deploy/neubox/tests/*.mjs'],
+    files: ['api/**/*.js', 'handlers/**/*.js', 'server/**/*.js', 'tests/**/*.js', 'security/*.mjs', 'scripts/*.mjs', 'deploy/neubox/tests/*.mjs'],
     languageOptions: { globals: globals.node },
   },
   {

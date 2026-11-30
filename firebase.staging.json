@@ -1,0 +1,10 @@
+{
+  "firestore": {
+    "rules": "security/firestore.staging.rules"
+  },
+  "emulators": {
+    "firestore": { "host": "127.0.0.1", "port": 8087 },
+    "ui": { "enabled": false },
+    "singleProjectMode": true
+  }
+}

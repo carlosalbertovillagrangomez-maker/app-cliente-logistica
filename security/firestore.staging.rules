@@ -1,0 +1,63 @@
+rules_version = '2';
+
+// Piloto financiero de STAGING: consultas por expediente vinculado.
+// Las altas, asignaciones, perfiles y operaciones financieras pasan por servidor.
+// No publicar en el proyecto operativo: faltan las migraciones de sus SDK.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function verified() {
+      return request.auth != null && request.auth.token.email_verified == true;
+    }
+    function admin() {
+      return verified() && request.auth.token.get('admin', false) == true;
+    }
+    function binding() {
+      return get(/databases/$(database)/documents/stripeIdentityBindings/$(request.auth.uid)).data;
+    }
+    function linked() {
+      return verified()
+        && exists(/databases/$(database)/documents/stripeIdentityBindings/$(request.auth.uid))
+        && binding().get('status', '') == 'verified';
+    }
+    function client(id) {
+      return linked() && id is string && id != ''
+        && binding().get('clientId', '') == id
+        && exists(/databases/$(database)/documents/clientes/$(id))
+        && get(/databases/$(database)/documents/clientes/$(id)).data.get('authUid', '') == request.auth.uid
+        && get(/databases/$(database)/documents/clientes/$(id)).data.get('status', '') != 'Inactivo';
+    }
+    function driver(id) {
+      return linked() && id is string && id != ''
+        && binding().get('driverId', '') == id
+        && exists(/databases/$(database)/documents/conductores/$(id))
+        && get(/databases/$(database)/documents/conductores/$(id)).data.get('authUid', '') == request.auth.uid
+        && get(/databases/$(database)/documents/conductores/$(id)).data.get('status', '') == 'Aprobado';
+    }
+    function ownsTrip(data) {
+      return client(data.get('clientId', ''))
+        || driver(data.get('driverId', ''))
+        || driver(data.get('ofertaPara', ''));
+    }
+
+    match /rutas/{tripId} {
+      allow get, list: if admin() || ownsTrip(resource.data);
+      allow create, update, delete: if false;
+    }
+
+    // La aplicación recupera su propio perfil saneado mediante /auth-migration/me.
+    // Ni siquiera el administrador SDK lee los expedientes completos en este piloto.
+    match /tripDriverViews/{tripId} {
+      allow get: if admin() || (
+        exists(/databases/$(database)/documents/rutas/$(tripId))
+        && client(get(/databases/$(database)/documents/rutas/$(tripId)).data.get('clientId', ''))
+      );
+      allow list, create, update, delete: if false;
+    }
+
+    // Incluye clientes, conductores, vínculos, Stripe, operaciones y colecciones futuras.
+    // No hay reglas permisivas superpuestas a esta denegación.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}
