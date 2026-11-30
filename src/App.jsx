@@ -17,7 +17,7 @@ import { Share } from '@capacitor/share';
 import { GoogleMap, useJsApiLoader, Autocomplete, Marker, Polyline } from '@react-google-maps/api';
 
 // --- STRIPE ---
-import { loadStripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import StripeConnectSandboxPreview from './StripeConnectSandboxPreview.jsx';
 import {prepareTestCard} from './triplogixApi.js';
 import StripeTripAuthorization from './StripeTripAuthorization.jsx';

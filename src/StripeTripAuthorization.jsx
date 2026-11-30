@@ -1,5 +1,5 @@
 import {useMemo,useState} from 'react';
-import {loadStripe} from '@stripe/stripe-js';
+import {loadStripe} from '@stripe/stripe-js/pure';
 import {Elements,CardElement,useElements,useStripe} from '@stripe/react-stripe-js';
 import {auth,usingStagingFirebase} from './firebase.js';
 import {requestTestTrip} from './triplogixApi.js';
