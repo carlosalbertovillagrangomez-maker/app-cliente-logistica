@@ -1,0 +1,33 @@
+name: NEUBOX PHP QA - financial contracts
+on:
+  push:
+    branches: [feature/neubox-php-qa-2026-11-29]
+  pull_request:
+    branches: [feature/firebase-auth-identity-pilot-2026-11-29]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  php:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        php: ['8.4', '8.5']
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: curl, openssl, mbstring
+          coverage: none
+      - name: Check PHP syntax
+        run: find deploy/neubox -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Verify real JS/PHP price and invitation parity plus financial failure scenarios
+        run: node deploy/neubox/tests/parity.mjs
+      - name: Verify HTTP locks and source isolation
+        run: node deploy/neubox/tests/http-smoke.mjs

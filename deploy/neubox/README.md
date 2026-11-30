@@ -1,0 +1,108 @@
+# TRIPLOGIX — backend PHP para NEUBOX, exclusivamente QA
+
+Continúa el commit Cliente `6a7a26902c8daa99ef23dd3bc8dce7053588b81c` y traslada sus contratos de autenticación, tarifas y Connect. No sustituye las aplicaciones ni su publicación Android. **No permite Stripe LIVE ni Firebase operativo**, aunque se cambie la configuración. El host admitido es `qa-api.triplogix.org`.
+
+## Estado observado el 29 de noviembre de 2026, hora de Ciudad de México
+
+- Cuenta cPanel `portalic`, dominio TRIPLOGIX `/home/portalic/triplogix.org`, IP mostrada `198.59.144.167`.
+- No se expusieron Setup Node.js App, Application Manager ni Terminal en el catálogo completo de herramientas. No se inició ningún proceso Node persistente.
+- Subdominio QA creado con raíz **`/home/portalic/triplogix-qa-api/public`**. Let’s Encrypt solicitado sin costo; cPanel confirmó AutoSSL Domain Validated, con vencimiento el **28 de febrero de 2027**.
+- Carpeta **`/home/portalic/triplogix-private`**, fuera de las raíces web enumeradas, con permisos **0700** confirmados.
+- Respaldo anterior al primer despliegue QA: `triplogix-private/QA_RESPALDO_ANTES_20261129.zip`, 2.55 KB confirmado en cPanel. Se leyó el `.htaccess` inicial y se conservó íntegro su bloque de registro de errores; no se modificó la configuración global de PHP.
+- Firebase staging: Firestore `(default)` en `nam5`, vacío; Authentication sin usuarios, proveedor correo/contraseña habilitado. Reglas reales observadas: denegación total `allow read, write: if false` dentro de `match /{document=**}`. Ninguna regla fue publicada o debilitada.
+- La creación de `api.triplogix.org` quedó bloqueada por la revisión automática por considerarla una modificación de producción; no se intentó otra vía.
+- Los dos Preview de Vercel existentes estaban READY. Esta comprobación no equivale a una prueba de cobro, identidad ni conciliación.
+- Primer paquete desplegado y verificado en cPanel: `TRIPLOGIX_NEUBOX_QA_20261129.zip`, SHA-256 `6c2fc970477d56250b5810a773dc680f1994d5aa52914e0a0792229108a9ff60`. La carga alcanzó 100% y la extracción confirmó los 14 archivos de aplicación y el manifiesto. Los archivos PHP de `src/` conservaron permisos 0600.
+- [Salud HTTPS](https://qa-api.triplogix.org/api/health): `status: ok`, `environment: qa`, `realChargesEnabled: false`, `paymentsEnabled: false`.
+- [Diagnóstico en NEUBOX](https://qa-api.triplogix.org/api/diagnostics): `runtimeReady: true`, `outboundHttps.google: true`, `outboundHttps.stripe: true`, `privateStorageReady: true`. Se verificó desde el navegador, sin excepciones TLS. Google respondió al recurso público de certificados y Stripe rechazó correctamente una consulta sin credenciales; esto verifica transporte HTTPS, no permisos IAM ni acceso autenticado a la cuenta Stripe.
+- [Configuración pública](https://qa-api.triplogix.org/api/stripe/config): `sandboxEnabled: false`, `livemode: false`, clave pública vacía. No se cargó ningún secreto, access token ni invitación.
+
+## Distribución y configuración
+
+Solo `public/` es accesible por HTTP. `src/` y `QA_MANIFEST.json` quedan fuera de esa raíz. El paquete no contiene configuración privada, credenciales, datos de usuarios ni dependencias de otros sitios.
+
+La aplicación lee `/home/portalic/triplogix-private/qa/config.php`, **0600**. Usar `config.example.php` como referencia; todas las operaciones quedan bloqueadas por defecto. Una visita a salud crea únicamente el directorio privado QA, con 0700, si falta.
+
+Para QA se admite **solo un access token temporal de Google**, emitido para la cuenta staging existente, con duración máxima de **900 segundos**, en `google-token.json` privado, 0600. Formato:
+
+```json
+{
+  "project_id": "triplogix-auth-staging",
+  "service_account": "triplogix-staging-backend@triplogix-auth-staging.iam.gserviceaccount.com",
+  "issued_at": 0,
+  "expires_at": 0,
+  "access_token": ""
+}
+```
+
+El ejemplo está deliberadamente vacío e inválido. El token debe tener los scopes de Datastore e Identity Toolkit (o cloud-platform) y los permisos mínimos correspondientes a lectura de identidad y acceso servidor a Firestore. No se emiten tokens desde este paquete ni se reutiliza OIDC de Vercel. Nunca introducir secretos en chat, GitHub, URLs ni carpetas web.
+
+El archivo temporal requiere renovación manual; **no es una solución de autenticación desatendida para producción**. Un mecanismo definitivo requiere verificar la identidad nativa disponible en NEUBOX. Si hace falta una clave de servidor, se debe presentar el diseño y obtener aprobación explícita antes de generarla. No hay soporte oculto para cargar claves permanentes en este paquete.
+
+## Controles del backend
+
+- Firebase RS256, audiencia/issuer staging, firma de Google, tiempo de autenticación, correo verificado y consulta del estado actual de cuenta; rechaza usuarios revocados o deshabilitados. El rol administrador se verifica también contra las custom claims actuales.
+- Vínculos UID/expediente privados; invitación HMAC compatible con JavaScript; vinculación de expediente y propiedad con commit atómico y precondiciones. Se conserva el ID y se eliminan secretos de la respuesta, incluso anidados.
+- Firestore REST: toda escritura es create-only o condicional a `updateTime`. No hay PATCH financiero incondicional.
+- Total del cliente inalterado, moneda MXN, 10% sobre lo capturado. Transferencia = capturado − 10% − comisión **real** de `balance_transaction.fee`. No se liquida con la estimación de la cotización.
+- PaymentIntent con captura manual, confirmación de tarjeta/3DS mediante Stripe en el frontend; aprobación humana de tarifa inicial y final, sin captura superior a la autorización.
+- Cuenta Connect MX de TEST con capacidades vigentes; vínculo privado del conductor. Cargos y transferencias separados. La respuesta de transferencia nunca declara completado un depósito bancario.
+- Webhook HMAC sobre bytes originales, tolerancia temporal de 300 s, consulta del estado actual y commit atómico de evento + orden. Duplicados y eventos tardíos no retroceden liquidaciones ni liberan retenciones.
+- Operaciones Stripe con clave de idempotencia durable, huella de parámetros y bloqueo por orden. Una operación incierta de más de 23 horas requiere conciliación; no se repite tras la posible expiración de la clave de Stripe.
+- Reembolsos y reversiones separados, con plan de recuperación expresamente revisado por administrador. Si se reembolsa al cliente pero falla la reversión, se informa recuperación pendiente; no se vuelve a reembolsar. Los costos de reembolso y las disputas quedan retenidos para conciliación. No se crea deuda del conductor ni débito bancario sin política aprobada.
+- CORS por origen exacto, límites de tamaño/tiempo, HTTPS con validación de certificado y sin redirecciones de proveedores. Respuestas públicas sin claves, tokens, versiones PHP ni rutas privadas. Diagnóstico externo cacheado una hora.
+
+## Contratos HTTP
+
+| Ruta | Método | Control |
+| --- | --- | --- |
+| `/api/health`, `/` | GET | Salud sin operación financiera |
+| `/api/diagnostics` | GET | Runtime y HTTPS saliente, sin información sensible |
+| `/api/stripe/config` | GET | Estado TEST; LIVE siempre false |
+| `/api/stripe/quote-preview` | POST | Contrato de estimación anterior; no crea una orden |
+| `/api/auth-migration/me` | GET | Firebase verificado + vínculo privado |
+| `/api/auth-migration/claim` | POST | Firebase verificado + invitación HMAC |
+| `/api/setup-intent` | POST | Cliente vinculado; Stripe SetupIntent real de TEST |
+| `/api/stripe/approve-quote` | POST | Administrador financiero |
+| `/api/stripe/quote` | GET | Cotización aprobada del cliente vinculado |
+| `/api/stripe/accept-quote` | POST | Cliente y consentimiento de precio exacto |
+| `/api/stripe/authorize` | POST | Cliente, tarifa aceptada, conductor verificado |
+| `/api/stripe/approve-final`, `/capture`, `/settle` | POST | Administrador financiero y precondiciones |
+| `/api/stripe/cancel` | POST | Cliente propietario o administrador; viaje cancelado |
+| `/api/stripe/connect-onboard` | POST | Conductor vinculado y aprobado |
+| `/api/stripe/driver-status` | GET | Conductor vinculado |
+| `/api/stripe/refund`, `/reverse-transfer` | POST | Plan revisado, administrador e idempotencia |
+| `/api/stripe/webhook` | POST | Firma Stripe TEST; sin autenticación de usuario |
+
+Refund requiere `tripId`, `requestId` estable, `reviewedPlan:true`, `amountCents` y `reverseTransferCents` explícitos. Reverse-transfer requiere esos campos de revisión y `amountCents`; el ID real de transferencia siempre sale del registro privado, nunca de una cuenta suministrada por el solicitante.
+
+## Pruebas y límites
+
+```sh
+node deploy/neubox/tests/parity.mjs
+node deploy/neubox/tests/http-smoke.mjs
+```
+
+`PHP_BINARY` permite seleccionar PHP CLI. Los escenarios usan transporte y repositorio de prueba: comprueban contratos, criptografía y fallos, **no constituyen pruebas integrales contra una cuenta Stripe ni contra Google Cloud**. La prueba de paridad utiliza directamente `src/stripeConnectQuote.js` y las invitaciones emitidas por `server/authMigration/invite.js`.
+
+Pendientes antes de habilitar TEST: token temporal e IAM mínimo comprobados, claves TEST y webhook configurados mediante intervención segura, expedientes/identidades ficticios y pruebas con tarjetas oficiales de Stripe. No hay usuarios reales migrados. Las reglas deny-all preservan las colecciones privadas, pero las lecturas operativas desde SDK de las aplicaciones aún requieren un diseño y pruebas específicos; no abrir un catch-all para resolverlo.
+
+Antes de producción: cierre de sesiones heredadas, reglas del proyecto operativo auditadas, integración funcional completa Cliente/Conductor/Despachador, pruebas Android/3DS, conciliación de reembolsos/disputas y costos Connect/IVA según cuenta, identidad de servidor definitiva, infraestructura comercial y aprobación explícita de Stripe LIVE. Este paquete no habilita ese corte.
+
+## Paquete y rollback
+
+```sh
+python deploy/neubox/package-qa.py /ruta/privada/TRIPLOGIX_NEUBOX_QA.zip
+```
+
+Subir a una carpeta privada y extraer en `/home/portalic`; el único prefijo del ZIP es `triplogix-qa-api/`. Antes de reemplazar una versión QA, comprimir su carpeta a un respaldo privado y verificar el archivo. No extraer en `public_html` ni en `triplogix.org`.
+
+Rollback: bloquear `paymentsEnabled` y `migrationEnabled` en configuración privada; conservar registros de operaciones y conciliación; restaurar el respaldo de código QA. Nunca borrar el historial de idempotencia, vínculos ni documentos financieros como parte de un rollback. No revertir un pago mediante cambios locales de estado.
+
+## Fuentes técnicas
+
+- [Separate Charges and Transfers, regiones y responsabilidad](https://docs.stripe.com/connect/separate-charges-and-transfers?platform=web&integration=custom&ui=elements&api-integration=paymentintents)
+- [Verificación de ID tokens Firebase](https://firebase.google.com/docs/auth/admin/verify-id-tokens)
+- [Consulta de cuenta Identity Platform](https://docs.cloud.google.com/identity-platform/docs/reference/rest/v1/projects.accounts/lookup)
+- [Firmas y entregas de webhook](https://docs.stripe.com/events/manage-webhook-endpoints)
+- [Protección de claves de cuentas de servicio](https://docs.cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys)
