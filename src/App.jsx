@@ -1230,7 +1230,7 @@ const LiveTrackingMap = ({
     const waypointPoints = useMemo(() =>
         (Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [])
             .map(normalizePoint).filter(Boolean),
-        [viaje?.waypointsData]
+        [viaje]
     );
     const visiblePath = useMemo(() => getTrackingPath(viaje), [viaje]);
     const center = driverPoint || startPoint || visiblePath[0] || fallbackCenter || MAP_CENTER_MX;
