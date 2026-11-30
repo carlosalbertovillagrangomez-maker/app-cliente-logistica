@@ -2,7 +2,7 @@
 
 Continúa el commit Cliente `6a7a26902c8daa99ef23dd3bc8dce7053588b81c` y traslada sus contratos de autenticación, tarifas y Connect. No sustituye las aplicaciones ni su publicación Android. **No permite Stripe LIVE ni Firebase operativo**, aunque se cambie la configuración. El host admitido es `qa-api.triplogix.org`.
 
-## Estado observado el 29 de noviembre de 2026, hora de Ciudad de México
+## Estado observado el 29–30 de noviembre de 2026, hora de Ciudad de México
 
 - Cuenta cPanel `portalic`, dominio TRIPLOGIX `/home/portalic/triplogix.org`, IP mostrada `198.59.144.167`.
 - No se expusieron Setup Node.js App, Application Manager ni Terminal en el catálogo completo de herramientas. No se inició ningún proceso Node persistente.
@@ -10,12 +10,16 @@ Continúa el commit Cliente `6a7a26902c8daa99ef23dd3bc8dce7053588b81c` y traslad
 - Carpeta **`/home/portalic/triplogix-private`**, fuera de las raíces web enumeradas, con permisos **0700** confirmados.
 - Respaldo anterior al primer despliegue QA: `triplogix-private/QA_RESPALDO_ANTES_20261129.zip`, 2.55 KB confirmado en cPanel. Se leyó el `.htaccess` inicial y se conservó íntegro su bloque de registro de errores; no se modificó la configuración global de PHP.
 - Firebase staging: Firestore `(default)` en `nam5`, vacío; Authentication sin usuarios, proveedor correo/contraseña habilitado. Reglas reales observadas: denegación total `allow read, write: if false` dentro de `match /{document=**}`. Ninguna regla fue publicada o debilitada.
-- La creación de `api.triplogix.org` quedó bloqueada por la revisión automática por considerarla una modificación de producción; no se intentó otra vía.
+- Tras autorización explícita adicional del propietario, se creó `api.triplogix.org` con raíz `/home/portalic/triplogix-api/public`. Certificado gratuito AutoSSL Domain Validated hasta el 28 de febrero de 2027; HTTPS verificado. La raíz está vacía y responde 403. No se instaló ni activó la aplicación financiera de producción.
+- Registros A de `qa-api.triplogix.org` y `api.triplogix.org`: `198.59.144.167`, TTL 14400. Se verificaron en Zone Editor y mediante resolución HTTPS. No se editaron nameservers ni registros de correo existentes; cPanel generó los registros auxiliares de los nuevos subdominios.
 - Los dos Preview de Vercel existentes estaban READY. Esta comprobación no equivale a una prueba de cobro, identidad ni conciliación.
 - Primer paquete desplegado y verificado en cPanel: `TRIPLOGIX_NEUBOX_QA_20261129.zip`, SHA-256 `6c2fc970477d56250b5810a773dc680f1994d5aa52914e0a0792229108a9ff60`. La carga alcanzó 100% y la extracción confirmó los 14 archivos de aplicación y el manifiesto. Los archivos PHP de `src/` conservaron permisos 0600.
 - [Salud HTTPS](https://qa-api.triplogix.org/api/health): `status: ok`, `environment: qa`, `realChargesEnabled: false`, `paymentsEnabled: false`.
 - [Diagnóstico en NEUBOX](https://qa-api.triplogix.org/api/diagnostics): `runtimeReady: true`, `outboundHttps.google: true`, `outboundHttps.stripe: true`, `privateStorageReady: true`. Se verificó desde el navegador, sin excepciones TLS. Google respondió al recurso público de certificados y Stripe rechazó correctamente una consulta sin credenciales; esto verifica transporte HTTPS, no permisos IAM ni acceso autenticado a la cuenta Stripe.
 - [Configuración pública](https://qa-api.triplogix.org/api/stripe/config): `sandboxEnabled: false`, `livemode: false`, clave pública vacía. No se cargó ningún secreto, access token ni invitación.
+
+- Versión QA actual desplegada: `neubox-qa-2026-11-29-v2`. Paquete `TRIPLOGIX_NEUBOX_QA_V2_20261129.zip`, SHA-256 `06d13971293080fbd60fc67ae808246eed7c97a7cd33f95fe046063c4f6a3683`. Respaldo V1 confirmado: `triplogix-private/QA_RESPALDO_V1_20261129.zip`, 30 KB. Salud/diagnóstico V2 correctos, lectura anónima de orden rechazada y fuente PHP inaccesible por HTTP.
+- Configuración privada QA instalada con 0600, sin credenciales, seis orígenes HTTPS exactos y banderas de servidor apagadas.
 
 ## Distribución y configuración
 
@@ -60,7 +64,13 @@ La billetera Cliente solicita un SetupIntent con `Bearer` de Firebase, ID de exp
 
 El Despachador incluye una pantalla financiera TEST en su propio repositorio, bajo bandera apagada. Usa una instancia Firebase staging nombrada, identidad con custom claim `admin` y estas APIs para consulta de orden, aprobación inicial/final, captura, liquidación, cancelación, reembolso y reversión. Cuando esa pantalla se habilita para QA, no se montan los listeners ni las asignaciones automáticas del portal heredado. No se concede el rol desde la interfaz. Ambos flujos necesitan pruebas integrales reales antes de habilitarse.
 
-No se cambió la configuración de ningún Preview ni se publicaron frontends en producción. Los archivos `.env.neubox-qa.example` documentan el origen central con banderas apagadas; las seis variables Firebase staging existentes siguen siendo necesarias. El backend aún necesita whitelist CORS por origen exacto en su archivo privado; no usar `*` ni todos los Preview del equipo.
+Se configuraron las seis variables públicas Firebase staging y el origen central exclusivamente para las nuevas ramas Preview de los tres proyectos. Las banderas de interfaz QA se activaron solo en esas ramas; Production y las banderas de servidor permanecen sin activar. La plantilla `.env.neubox-qa.example` mantiene sus valores apagados. Los tres redeploy finalizaron READY y devolvieron HTTP 200 al acceso autenticado mediante Vercel; esto no es una prueba interactiva de identidad o pagos.
+
+Preview verificados:
+
+- Cliente: https://app-cliente-9b80zjx98-carlos-villagrans-projects.vercel.app/
+- Conductor: https://app-conductor-logistica-p0g3m2zho-carlos-villagrans-projects.vercel.app/
+- Despachador: https://sistema-transporte-iru13clt9-carlos-villagrans-projects.vercel.app/
 
 | Ruta | Método | Control |
 | --- | --- | --- |
@@ -92,11 +102,13 @@ node deploy/neubox/tests/parity.mjs
 node deploy/neubox/tests/http-smoke.mjs
 ```
 
+CI PHP 8.4/8.5 pasó con 19 escenarios offline y 12 verificaciones HTTP. También pasan 31 pruebas Node Cliente, 2 de Conductor y 87 de Despachador; las tres aplicaciones compilan. El lint de módulos nuevos pasa, pero el lint general conserva bloqueos previos: Cliente 44 errores/4 advertencias, Conductor 42/10 y Despachador 53/7. Los hallazgos de la auditoría operativa se documentaron privadamente; no hay aprobación para LIVE.
+
 `PHP_BINARY` permite seleccionar PHP CLI. Los escenarios usan transporte y repositorio de prueba: comprueban contratos, criptografía y fallos, **no constituyen pruebas integrales contra una cuenta Stripe ni contra Google Cloud**. La prueba de paridad utiliza directamente `src/stripeConnectQuote.js` y las invitaciones emitidas por `server/authMigration/invite.js`.
 
 Pendientes antes de habilitar TEST: token temporal e IAM mínimo comprobados, claves TEST y webhook configurados mediante intervención segura, expedientes/identidades ficticios y pruebas con tarjetas oficiales de Stripe. No hay usuarios reales migrados. Las reglas deny-all preservan las colecciones privadas, pero las lecturas operativas desde SDK de las aplicaciones aún requieren un diseño y pruebas específicos; no abrir un catch-all para resolverlo.
 
-Antes de producción: cierre de sesiones heredadas, reglas del proyecto operativo auditadas, integración funcional completa Cliente/Conductor/Despachador, pruebas Android/3DS, conciliación de reembolsos/disputas y costos Connect/IVA según cuenta, identidad de servidor definitiva, infraestructura comercial y aprobación explícita de Stripe LIVE. Este paquete no habilita ese corte.
+Antes de producción: cierre de sesiones heredadas, remediación aprobada de la auditoría operativa, integración funcional completa Cliente/Conductor/Despachador, pruebas Android/3DS, conciliación de reembolsos/disputas y costos Connect/IVA según cuenta, identidad de servidor definitiva, infraestructura comercial y aprobación explícita de Stripe LIVE. Este paquete no habilita ese corte.
 
 ## Paquete y rollback
 
