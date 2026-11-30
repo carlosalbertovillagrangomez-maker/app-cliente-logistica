@@ -1,6 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getFirestore } from 'firebase/firestore';
 import {getAuth} from 'firebase/auth';
+import { selectFirebaseEnvironment } from './firebaseEnvironment.js';
 import {
   getMessaging,
   getToken,
@@ -20,8 +21,7 @@ const productionFirebaseConfig = {
 };
  
 // El piloto de identidad usa un proyecto Firebase de PRUEBA totalmente separado.
-// Sin TODAS las variables, se mantiene configuración histórica y el panel de
-// migración rechaza crear usuarios por seguridad.
+// Si se solicita QA, una configuración incompleta bloquea todo el arranque.
 const stagingConfig = {
   apiKey: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_API_KEY,
   authDomain: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_AUTH_DOMAIN,
@@ -30,11 +30,13 @@ const stagingConfig = {
   messagingSenderId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_MESSAGING_SENDER_ID,
   appId: import.meta.env.VITE_TRIPLOGIX_FIREBASE_STAGING_APP_ID
 };
-export const usingStagingFirebase =
-  import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' &&
-  Object.values(stagingConfig).every(value=>typeof value==='string'&&value.trim().length>0) &&
-  stagingConfig.projectId !== 'sistema-transporte-dec9d';
-const firebaseConfig = usingStagingFirebase?stagingConfig:productionFirebaseConfig;
+const environment = selectFirebaseEnvironment({
+  requested: import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true',
+  staging: stagingConfig, production: productionFirebaseConfig
+});
+export const usingStagingFirebase = environment.usingStaging;
+export const firebaseConfigurationError = environment.error;
+const firebaseConfig = environment.config;
 
 const VAPID_KEY = 'RfcfCzSCQyC5wI1obDI4iGhE9HSjHRGxE_5sy0di42s';
 const CHANNEL_ID = 'triplogix_client_alerts';
@@ -102,6 +104,8 @@ export const setupPushNotifications = async ({
   onNotification,
   onAction
 } = {}) => {
+  // Evita registrar tokens operativos desde el proyecto de identidad de prueba.
+  if (usingStagingFirebase) return async () => {};
   const cleanupHandles = [];
 
   if (isNativeApp()) {

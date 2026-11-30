@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { 
   MapPin, Clock, Calendar, Zap, ChevronRight, User, 
   Mail, Lock, Loader2, LogOut, PlusCircle, History, 
@@ -17,8 +17,10 @@ import { Share } from '@capacitor/share';
 import { GoogleMap, useJsApiLoader, Autocomplete, Marker, Polyline } from '@react-google-maps/api';
 
 // --- STRIPE ---
-import { loadStripe } from '@stripe/stripe-js';
+import { loadStripe } from '@stripe/stripe-js/pure';
 import StripeConnectSandboxPreview from './StripeConnectSandboxPreview.jsx';
+import {prepareTestCard} from './triplogixApi.js';
+import StripeTripAuthorization from './StripeTripAuthorization.jsx';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { jsPDF } from 'jspdf';
 
@@ -26,17 +28,14 @@ const GOOGLE_MAPS_API_KEY = "AIzaSyA-t6YcuPK1PdOoHZJOyOsw6PK0tCDJrn0";
 const GOOGLE_VECTOR_MAP_ID = "73f56298887c80075f6fc648";
 const libraries = ['places', 'geometry'];
 
-// INICIALIZAR STRIPE CON TU LLAVE PÚBLICA
-const stripePromise = loadStripe('pk_test_51TSh9M9QuIIjLWZEG2lOhS7Nf8xyMlzZnzL4vSqEbMIwhfBCBbbvhbEbISQFAx9eAgeQBPWHo4xxWQZ3YN1DWMjS0093xZdQv6');
-
 // =========================================================================
 // NUEVO: SISTEMA DE ALERTAS SONORAS
 // =========================================================================
 const playAlertSound = () => {
     try {
         const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audio.play().catch(e => console.log("Navegador bloqueó el audio automático"));
-    } catch(e) {}
+        audio.play().catch(() => console.log("Navegador bloqueó el audio automático"));
+    } catch { /* Las alertas visuales siguen disponibles si el dispositivo no reproduce audio. */ }
 };
 
 class TripLogixClientErrorBoundary extends React.Component {
@@ -68,7 +67,7 @@ class TripLogixClientErrorBoundary extends React.Component {
                     createdAt: new Date().toISOString()
                 })
             );
-        } catch (_) {}
+        } catch { /* La pantalla de recuperación sigue disponible aunque no haya almacenamiento local. */ }
     }
 
     recoverApp = () => {
@@ -160,7 +159,7 @@ const getCountryFromTimezone = () => {
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         if (/Bogota|Colombia/i.test(timezone)) return 'Colombia';
         if (/Mexico|Monterrey|Chihuahua|Tijuana|Hermosillo|Mazatlan|Merida|Cancun/i.test(timezone)) return 'México';
-    } catch (_) {}
+    } catch { /* Se conserva la zona horaria predeterminada de México. */ }
     return 'México';
 };
 
@@ -194,7 +193,7 @@ const getTimestampMs = (value) => {
         if (value instanceof Date) return value.getTime();
         const parsed = new Date(value).getTime();
         return Number.isFinite(parsed) ? parsed : null;
-    } catch (e) {
+    } catch {
         return null;
     }
 };
@@ -405,7 +404,7 @@ const formatTripLogixMoney = (value, currency = 'MXN') => {
             minimumFractionDigits: fractionDigits,
             maximumFractionDigits: fractionDigits
         }).format(Number(value) || 0);
-    } catch (e) {
+    } catch {
         return `${(Number(value) || 0).toFixed(fractionDigits)} ${normalizedCurrency}`;
     }
 };
@@ -666,7 +665,7 @@ const shareTripLogixReceiptPdf = async (route) => {
 // =========================================================================
 // COMPONENTE: FORMULARIO DE TARJETA STRIPE
 // =========================================================================
-const TarjetaForm = ({ clientSecret, customerId, currentUser, onExito }) => {
+const TarjetaForm = ({ clientSecret, currentUser, onExito }) => {
     const stripe = useStripe();
     const elements = useElements();
     const [cargando, setCargando] = useState(false);
@@ -675,8 +674,12 @@ const TarjetaForm = ({ clientSecret, customerId, currentUser, onExito }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!stripe || !elements) return;
+        if (!usingStagingFirebase || !auth.currentUser?.emailVerified || currentUser.authUid !== auth.currentUser.uid) {
+            setError('Se requiere tu identidad Firebase verificada.');
+            return;
+        }
         setCargando(true); setError('');
-
+        try {
         const { setupIntent, error: stripeError } = await stripe.confirmCardSetup(clientSecret, {
             payment_method: {
                 card: elements.getElement(CardElement),
@@ -687,21 +690,14 @@ const TarjetaForm = ({ clientSecret, customerId, currentUser, onExito }) => {
         if (stripeError) {
             setError(stripeError.message);
             setCargando(false);
+        } else if (setupIntent?.status === 'succeeded' && setupIntent.livemode === false) {
+            // Display-only state. Stripe owns the card; no SDK write to financial fields.
+            onExito({ ...currentUser, hasCard: true });
         } else {
-            try {
-                await updateDoc(doc(db, "clientes", currentUser.id), {
-                    stripeCustomerId: customerId,
-                    hasCard: true,
-                    paymentMethodId: setupIntent.payment_method
-                });
-                const updatedUser = { ...currentUser, hasCard: true, stripeCustomerId: customerId };
-                localStorage.setItem('client_session', JSON.stringify(updatedUser));
-                onExito(updatedUser);
-            } catch (err) {
-                setError("Error al guardar en la base de datos.");
-            }
-            setCargando(false);
+            setError('Stripe todavía no confirmó el registro de la tarjeta de prueba.');
         }
+        } catch { setError('No se pudo confirmar la tarjeta. Inténtalo nuevamente.'); }
+        finally { setCargando(false); }
     };
 
     return (
@@ -802,12 +798,6 @@ const getDistanceMeters = (p1, p2) => {
     return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 };
 
-const getSafeMetric = (value, fallback = '--') => {
-    if (value === null || value === undefined || value === '') return fallback;
-    const n = Number(value);
-    if (!Number.isFinite(n)) return fallback;
-    return value;
-};
 
 
 const normalizeHeadingDegrees = (value) => {
@@ -1107,35 +1097,6 @@ const getDriverCarIcon = () => {
     };
 };
 
-const getRemainingWaypointsForClient = (viaje) => {
-    const waypoints = Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [];
-
-    // Se toma el índice más avanzado disponible. Esto evita volver a incluir
-    // paradas que el conductor ya confirmó y reduce diferencias de km/ETA.
-    const evidenceIndexes = [
-        ...(Array.isArray(viaje?.evidenciasLlegada) ? viaje.evidenciasLlegada : []),
-        ...(Array.isArray(viaje?.evidencias) ? viaje.evidencias : [])
-    ]
-        .map(item => Number(item?.stopIndex))
-        .filter(Number.isFinite)
-        .map(index => index + 1);
-
-    const candidates = [
-        Number(viaje?.currentStopIndex),
-        Number(viaje?.nextStopIdx),
-        Number(viaje?.proximityAlert?.stopIndex),
-        ...evidenceIndexes,
-        0
-    ].filter(Number.isFinite);
-
-    const stopIndex = Math.max(0, ...candidates);
-
-    return waypoints
-        .filter((_, idx) => (idx + 1) >= stopIndex)
-        .map(normalizePoint)
-        .filter(Boolean)
-        .slice(0, 23);
-};
 
 // =========================================================================
 // MÉTRICAS OFICIALES EN VIVO
@@ -1263,40 +1224,26 @@ const LiveTrackingMap = ({
     const mapRef = useRef(null);
     const [mapRevision, setMapRevision] = useState(0);
 
-    const driverPoint = normalizePoint(viaje?.currentLocation);
-    const startPoint = normalizePoint(viaje?.startCoords);
-    const endPoint = normalizePoint(viaje?.endCoords);
-    const waypointPoints = (Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [])
-        .map(normalizePoint)
-        .filter(Boolean);
-    const visiblePath = getTrackingPath(viaje);
-    const center = driverPoint || startPoint || visiblePath[0] || fallbackCenter || MAP_CENTER_MX;
-    const metrics = getAuthoritativeLiveMetrics(viaje);
-    const currentStopIndex = Math.max(0, Math.trunc(Number(metrics.stopIndex) || 0));
-    const remainingWaypointPoints = waypointPoints.filter(
-        (_, index) => (index + 1) >= currentStopIndex
+    const driverPoint = useMemo(() => normalizePoint(viaje?.currentLocation), [viaje?.currentLocation]);
+    const startPoint = useMemo(() => normalizePoint(viaje?.startCoords), [viaje?.startCoords]);
+    const endPoint = useMemo(() => normalizePoint(viaje?.endCoords), [viaje?.endCoords]);
+    const waypointPoints = useMemo(() =>
+        (Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [])
+            .map(normalizePoint).filter(Boolean),
+        [viaje]
     );
+    const visiblePath = useMemo(() => getTrackingPath(viaje), [viaje]);
+    const center = driverPoint || startPoint || visiblePath[0] || fallbackCenter || MAP_CENTER_MX;
+    const metrics = useMemo(() => getAuthoritativeLiveMetrics(viaje), [viaje]);
+    const currentStopIndex = Math.max(0, Math.trunc(Number(metrics.stopIndex) || 0));
+    const remainingWaypointPoints = useMemo(() => waypointPoints.filter(
+        (_, index) => (index + 1) >= currentStopIndex
+    ), [waypointPoints, currentStopIndex]);
     const liveHeading = normalizeHeadingDegrees(
         viaje?.liveNavigation?.heading ??
         viaje?.liveHeading ??
         0
     );
-
-    const firstPathPoint = visiblePath[0];
-    const middlePathPoint = visiblePath[Math.floor(visiblePath.length / 2)];
-    const lastPathPoint = visiblePath[visiblePath.length - 1];
-
-    const pathSignature = [
-        visiblePath.length,
-        firstPathPoint?.lat,
-        firstPathPoint?.lng,
-        middlePathPoint?.lat,
-        middlePathPoint?.lng,
-        lastPathPoint?.lat,
-        lastPathPoint?.lng,
-        viaje?.liveRouteUpdatedAt,
-        viaje?.liveNavigation?.updatedAt
-    ].join('|');
 
     const adjustMap = useCallback((map) => {
         if (!map || !window.google?.maps) return;
@@ -1355,16 +1302,13 @@ const LiveTrackingMap = ({
     }, [
         expanded,
         followDriver,
-        driverPoint?.lat,
-        driverPoint?.lng,
-        startPoint?.lat,
-        startPoint?.lng,
-        endPoint?.lat,
-        endPoint?.lng,
+        driverPoint,
+        startPoint,
+        endPoint,
         liveHeading,
-        pathSignature,
+        visiblePath,
         currentStopIndex,
-        remainingWaypointPoints.length
+        remainingWaypointPoints
     ]);
 
     const handleLoad = useCallback((map) => {
@@ -1377,7 +1321,7 @@ const LiveTrackingMap = ({
                     window.google.maps.event.trigger(map, 'resize');
                 }
                 adjustMap(map);
-            } catch (_) {}
+            } catch { /* El mapa mantiene su vista actual si no acepta el ajuste de tamaño. */ }
         }, 250);
     }, [adjustMap]);
 
@@ -1396,7 +1340,7 @@ const LiveTrackingMap = ({
                         window.google.maps.event.trigger(mapRef.current, 'resize');
                     }
                     adjustMap(mapRef.current);
-                } catch (_) {}
+                } catch { /* El mapa mantiene su vista actual al volver a la aplicación. */ }
             }, 500);
         };
 
@@ -1416,12 +1360,7 @@ const LiveTrackingMap = ({
         onMetricsChange(viaje.id, metrics);
     }, [
         viaje?.id,
-        metrics.totalDistance,
-        metrics.totalDuration,
-        metrics.nextStopDistance,
-        metrics.nextStopDuration,
-        metrics.isLive,
-        metrics.updatedAt,
+        metrics,
         onMetricsChange
     ]);
 
@@ -1545,18 +1484,18 @@ function App() {
   // --- Datos ---
   const [misViajes, setMisViajes] = useState([]);
   const [dismissedAlerts, setDismissedAlerts] = useState(() => {
-      try { return JSON.parse(localStorage.getItem('triplogix_dismissed_arrival_alerts') || '[]'); } catch (_) { return []; }
+      try { return JSON.parse(localStorage.getItem('triplogix_dismissed_arrival_alerts') || '[]'); } catch { return []; }
   });
   const [activeChatTripId, setActiveChatTripId] = useState(null);
   const [expandedMapTripId, setExpandedMapTripId] = useState(null);
   const [followExpandedMap, setFollowExpandedMap] = useState(true);
-  const [liveTripMetrics, setLiveTripMetrics] = useState({});
+  const [, setLiveTripMetrics] = useState({});
   const [driverDetailsTrip, setDriverDetailsTrip] = useState(null);
   const [driverDetails, setDriverDetails] = useState(null);
   const [driverDetailsLoading, setDriverDetailsLoading] = useState(false);
   const [driverDetailsError, setDriverDetailsError] = useState('');
   const [sharedTripId] = useState(() => {
-      try { return new URLSearchParams(window.location.search).get('trip') || ''; } catch (_) { return ''; }
+      try { return new URLSearchParams(window.location.search).get('trip') || ''; } catch { return ''; }
   });
   const [sharedTrip, setSharedTrip] = useState(null);
   const [sharedTripLoading, setSharedTripLoading] = useState(Boolean(sharedTripId));
@@ -1571,7 +1510,9 @@ function App() {
 
   // --- Billetera ---
   const [clientSecret, setClientSecret] = useState('');
-  const [customerId, setCustomerId] = useState('');
+  const [stripePromise, setStripePromise] = useState(null);
+  const [cardOwner, setCardOwner] = useState(null);
+  const cardRequestRef = useRef(null);
   const [iniciandoStripe, setIniciandoStripe] = useState(false);
   const [selectedPaymentTripId, setSelectedPaymentTripId] = useState(null);
 
@@ -1642,11 +1583,12 @@ function App() {
       setDriverDetailsLoading(true);
 
       const unsubscribe = onSnapshot(
-          doc(db, 'conductores', driverDetailsTrip.driverId),
+          doc(db, usingStagingFirebase ? 'tripDriverViews' : 'conductores',
+              usingStagingFirebase ? driverDetailsTrip.id : driverDetailsTrip.driverId),
           (snapshot) => {
               if (snapshot.exists()) {
                   setDriverDetails(mergeDriverDetails(driverDetailsTrip, {
-                      id: snapshot.id,
+                      id: usingStagingFirebase ? driverDetailsTrip.driverId : snapshot.id,
                       ...snapshot.data()
                   }));
                   setDriverDetailsError('');
@@ -1675,8 +1617,8 @@ function App() {
         setCurrentUser(parsedUser);
         setMustChangePassword(Boolean(parsedUser?.passwordResetRequired));
         cargarDatosPerfil(parsedUser);
-        if (parsedUser && parsedUser.name) escucharMisViajes(parsedUser.name); 
-      } catch(e) { localStorage.removeItem('client_session'); }
+        if (parsedUser && parsedUser.name) escucharMisViajes(parsedUser.name, parsedUser.id);
+      } catch { localStorage.removeItem('client_session'); }
     }
   }, []);
 
@@ -1756,12 +1698,14 @@ function App() {
     );
   };
 
-  const escucharMisViajes = (clientName) => {
-    if (!clientName) return;
+  const escucharMisViajes = (clientName, clientId) => {
+    const field = usingStagingFirebase ? 'clientId' : 'client';
+    const value = usingStagingFirebase ? clientId : clientName;
+    if (!value) return;
 
     tripsUnsubscribeRef.current?.();
 
-    const q = query(collection(db, 'rutas'), where('client', '==', clientName));
+    const q = query(collection(db, 'rutas'), where(field, '==', value));
     tripsUnsubscribeRef.current = onSnapshot(q, (snapshot) => {
       const viajes = snapshot.docs.map(item => ({ id: item.id, ...item.data() }));
       viajes.sort((a, b) => new Date(b.createdDate || 0) - new Date(a.createdDate || 0));
@@ -2104,7 +2048,7 @@ function App() {
   useEffect(() => {
       try {
           localStorage.setItem('triplogix_dismissed_arrival_alerts', JSON.stringify(dismissedAlerts.slice(-100)));
-      } catch (_) {}
+      } catch { /* El descarte permanece en memoria si el almacenamiento local está bloqueado. */ }
   }, [dismissedAlerts]);
 
   const acknowledgeArrival = async (trip) => {
@@ -2285,7 +2229,7 @@ function App() {
         const docRef = await addDoc(collection(db, "clientes"), newUser);
         const userData = { id: docRef.id, ...newUser };
         setCurrentUser(userData); localStorage.setItem('client_session', JSON.stringify(userData));
-        escucharMisViajes(userData.name);
+        escucharMisViajes(userData.name, userData.id);
       } else {
         const q = query(collection(db, "clientes"), where("phone", "==", phone.trim()));
         const snap = await getDocs(q);
@@ -2296,7 +2240,7 @@ function App() {
         setMustChangePassword(Boolean(userData?.passwordResetRequired));
         cargarDatosPerfil(userData);
         localStorage.setItem('client_session', JSON.stringify(userData));
-        escucharMisViajes(userData.name);
+        escucharMisViajes(userData.name, userData.id);
       }
     } catch (err) { setError(err.message); }
     setLoading(false);
@@ -2315,7 +2259,7 @@ function App() {
       localStorage.setItem('client_session', JSON.stringify(updatedUser));
       alert("¡Perfil actualizado con éxito!");
       setIsEditingProfile(false);
-    } catch (err) { alert("Error al actualizar perfil."); }
+    } catch { alert("Error al actualizar perfil."); }
     setLoading(false);
   };
 
@@ -2577,33 +2521,29 @@ function App() {
 
   const handleCancelarViaje = async (viajeId) => {
       if (!confirm("¿Estás seguro de que deseas cancelar esta solicitud de viaje?")) return;
-      try { await updateDoc(doc(db, "rutas", viajeId), { status: 'Cancelado' }); } catch (err) { alert("Error al cancelar el viaje."); }
+      try { await updateDoc(doc(db, "rutas", viajeId), { status: 'Cancelado' }); } catch { alert("Error al cancelar el viaje."); }
   };
 
   const enviarMensajeCliente = async () => {
       if (!chatText.trim() || !activeChatTripId) return;
       const msg = { sender: 'Cliente', text: chatText.trim(), time: new Date().toLocaleTimeString('es-419', { hour: '2-digit', minute:'2-digit' }), timestamp: new Date().toISOString() };
-      try { await updateDoc(doc(db, "rutas", activeChatTripId), { chat: arrayUnion(msg) }); setChatText(''); } catch(e) { }
+      try { await updateDoc(doc(db, "rutas", activeChatTripId), { chat: arrayUnion(msg) }); setChatText(''); } catch { alert('No se pudo enviar el mensaje. Inténtalo nuevamente.'); }
   };
 
   // --- LÓGICA DE BILLETERA ---
   const iniciarVinculacionTarjeta = async () => {
       setIniciandoStripe(true);
       try {
-          const response = await fetch('/api/setup-intent', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ phone: currentUser.phone, name: currentUser.name }),
+          cardRequestRef.current ||= crypto.randomUUID();
+          const data = await prepareTestCard({
+              auth, profile:currentUser, staging:usingStagingFirebase,
+              enabled:import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true', requestId:cardRequestRef.current,
           });
-          const data = await response.json();
-          if (data.clientSecret) {
-              setClientSecret(data.clientSecret);
-              setCustomerId(data.customerId);
-          } else {
-              alert("Error al conectar con el servidor bancario.");
-          }
+          setStripePromise(loadStripe(data.publishableKey));
+          setCardOwner({uid:auth.currentUser.uid,clientId:currentUser.id});
+          setClientSecret(data.clientSecret);
       } catch (err) {
-          alert("Error de conexión. Verifica tu internet.");
+          alert(err.message || 'No se pudo iniciar el registro de la tarjeta de prueba.');
       }
       setIniciandoStripe(false);
   };
@@ -2734,7 +2674,7 @@ function App() {
               setMustChangePassword(false);
               cargarDatosPerfil(safe);
               localStorage.setItem('client_session',JSON.stringify(safe));
-              if(safe.name)escucharMisViajes(safe.name);
+              if(safe.id)escucharMisViajes(safe.name, safe.id);
             }}/>}
           <p className="text-xs text-slate-500 mt-6 text-center font-medium">
             {isRegistering ? '¿Ya tienes cuenta? ' : '¿No tienes cuenta? '} 
@@ -3628,12 +3568,15 @@ function App() {
                     );
                 })()}
 
+                {selectedPaymentTripId && import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true' &&
+                  <StripeTripAuthorization key={currentUser.id+':'+currentUser.authUid+':'+selectedPaymentTripId} tripId={selectedPaymentTripId} profile={currentUser} />}
+
 
                 {currentUser.hasCard ? (
                     <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-3xl p-6 shadow-xl text-white relative overflow-hidden">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white opacity-5 rounded-full -mr-10 -mt-10"></div>
                         <CreditCard className="w-8 h-8 text-orange-400 mb-6" />
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Método de Pago Activo</p>
+                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Tarjeta registrada · prueba sin cobro</p>
                         <p className="text-xl font-mono tracking-widest">**** **** **** ****</p>
                         <div className="mt-6 flex justify-between items-end">
                             <div><p className="text-[10px] text-slate-400 uppercase font-bold">Titular</p><p className="text-sm font-bold uppercase">{currentUser.name}</p></div>
@@ -3646,13 +3589,13 @@ function App() {
                         <h2 className="text-center font-black text-lg text-slate-800 mb-1">Agrega una Tarjeta</h2>
                         <p className="text-center text-xs text-slate-500 mb-6">Vincula tu tarjeta de débito o crédito para poder solicitar viajes de forma automática.</p>
                         
-                        {!clientSecret ? (
+                        {!clientSecret || cardOwner?.uid !== auth.currentUser?.uid || cardOwner?.clientId !== currentUser.id ? (
                             <button onClick={iniciarVinculacionTarjeta} disabled={iniciandoStripe} className="w-full bg-slate-800 text-white font-black p-4 rounded-xl shadow-lg flex items-center justify-center gap-2 active:scale-95 transition">
                                 {iniciandoStripe ? <Loader2 className="w-5 h-5 animate-spin"/> : <><PlusCircle className="w-5 h-5"/> VINCULAR TARJETA</>}
                             </button>
                         ) : (
                             <Elements stripe={stripePromise} options={{ clientSecret }}>
-                                <TarjetaForm clientSecret={clientSecret} customerId={customerId} currentUser={currentUser} onExito={(updatedUser) => setCurrentUser(updatedUser)} />
+                                <TarjetaForm clientSecret={clientSecret} currentUser={currentUser} onExito={(updatedUser) => { setCurrentUser(updatedUser); setClientSecret(''); cardRequestRef.current=null; }} />
                             </Elements>
                         )}
                     </div>

@@ -2,6 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {onAuthStateChanged,createUserWithEmailAndPassword,signInWithEmailAndPassword,
   sendEmailVerification,sendPasswordResetEmail,signOut} from 'firebase/auth';
 import {auth,usingStagingFirebase} from './firebase.js';
+import {apiEndpoint} from './triplogixApi.js';
 
 /**
  * Piloto de acceso seguro, exclusivamente en Preview con feature flag.
@@ -20,13 +21,12 @@ export default function SecureMigrationAccess({role,onLinked}){
   const [notice,setNotice]=useState('');
   const [busy,setBusy]=useState(false);
   const [opened,setOpened]=useState(false);
-  const base=String(import.meta.env.VITE_TRIPLOGIX_AUTH_API_BASE||'').replace(/\/$/,'');
-  const endpoint=(path)=>base+'/api/auth-migration/'+path;
+  const endpoint=(path)=>apiEndpoint('/api/auth-migration/'+path,'auth');
   const loadProfile=async(current)=>{
     if(!current?.emailVerified)return false;
     const token=await current.getIdToken();
     const res=await fetch(endpoint('me?role='+encodeURIComponent(role)),{
-      headers:{Authorization:'Bearer '+token},cache:'no-store'
+      headers:{Authorization:'Bearer '+token},cache:'no-store',redirect:'error',credentials:'omit'
     });
     if(res.status===404)return false;
     const data=await res.json().catch(()=>({}));
@@ -94,7 +94,7 @@ export default function SecureMigrationAccess({role,onLinked}){
     if(!invite.trim())throw new Error('Introduzca la invitación privada');
     const token=await current.getIdToken(true);
     const res=await fetch(endpoint('claim'),{
-      method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+      method:'POST',redirect:'error',credentials:'omit',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
       body:JSON.stringify({role,invite:invite.trim()})
     });
     const data=await res.json().catch(()=>({}));
