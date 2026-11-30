@@ -19,15 +19,14 @@ import { GoogleMap, useJsApiLoader, Autocomplete, Marker, Polyline } from '@reac
 // --- STRIPE ---
 import { loadStripe } from '@stripe/stripe-js';
 import StripeConnectSandboxPreview from './StripeConnectSandboxPreview.jsx';
+import {prepareTestCard} from './triplogixApi.js';
+import StripeTripAuthorization from './StripeTripAuthorization.jsx';
 import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { jsPDF } from 'jspdf';
 
 const GOOGLE_MAPS_API_KEY = "AIzaSyA-t6YcuPK1PdOoHZJOyOsw6PK0tCDJrn0"; 
 const GOOGLE_VECTOR_MAP_ID = "73f56298887c80075f6fc648";
 const libraries = ['places', 'geometry'];
-
-// INICIALIZAR STRIPE CON TU LLAVE PÚBLICA
-const stripePromise = loadStripe('pk_test_51TSh9M9QuIIjLWZEG2lOhS7Nf8xyMlzZnzL4vSqEbMIwhfBCBbbvhbEbISQFAx9eAgeQBPWHo4xxWQZ3YN1DWMjS0093xZdQv6');
 
 // =========================================================================
 // NUEVO: SISTEMA DE ALERTAS SONORAS
@@ -666,7 +665,7 @@ const shareTripLogixReceiptPdf = async (route) => {
 // =========================================================================
 // COMPONENTE: FORMULARIO DE TARJETA STRIPE
 // =========================================================================
-const TarjetaForm = ({ clientSecret, customerId, currentUser, onExito }) => {
+const TarjetaForm = ({ clientSecret, currentUser, onExito }) => {
     const stripe = useStripe();
     const elements = useElements();
     const [cargando, setCargando] = useState(false);
@@ -675,8 +674,12 @@ const TarjetaForm = ({ clientSecret, customerId, currentUser, onExito }) => {
     const handleSubmit = async (e) => {
         e.preventDefault();
         if (!stripe || !elements) return;
+        if (!usingStagingFirebase || !auth.currentUser?.emailVerified || currentUser.authUid !== auth.currentUser.uid) {
+            setError('Se requiere tu identidad Firebase verificada.');
+            return;
+        }
         setCargando(true); setError('');
-
+        try {
         const { setupIntent, error: stripeError } = await stripe.confirmCardSetup(clientSecret, {
             payment_method: {
                 card: elements.getElement(CardElement),
@@ -687,21 +690,14 @@ const TarjetaForm = ({ clientSecret, customerId, currentUser, onExito }) => {
         if (stripeError) {
             setError(stripeError.message);
             setCargando(false);
+        } else if (setupIntent?.status === 'succeeded' && setupIntent.livemode === false) {
+            // Display-only state. Stripe owns the card; no SDK write to financial fields.
+            onExito({ ...currentUser, hasCard: true });
         } else {
-            try {
-                await updateDoc(doc(db, "clientes", currentUser.id), {
-                    stripeCustomerId: customerId,
-                    hasCard: true,
-                    paymentMethodId: setupIntent.payment_method
-                });
-                const updatedUser = { ...currentUser, hasCard: true, stripeCustomerId: customerId };
-                localStorage.setItem('client_session', JSON.stringify(updatedUser));
-                onExito(updatedUser);
-            } catch (err) {
-                setError("Error al guardar en la base de datos.");
-            }
-            setCargando(false);
+            setError('Stripe todavía no confirmó el registro de la tarjeta de prueba.');
         }
+        } catch { setError('No se pudo confirmar la tarjeta. Inténtalo nuevamente.'); }
+        finally { setCargando(false); }
     };
 
     return (
@@ -1571,7 +1567,9 @@ function App() {
 
   // --- Billetera ---
   const [clientSecret, setClientSecret] = useState('');
-  const [customerId, setCustomerId] = useState('');
+  const [stripePromise, setStripePromise] = useState(null);
+  const [cardOwner, setCardOwner] = useState(null);
+  const cardRequestRef = useRef(null);
   const [iniciandoStripe, setIniciandoStripe] = useState(false);
   const [selectedPaymentTripId, setSelectedPaymentTripId] = useState(null);
 
@@ -2590,20 +2588,16 @@ function App() {
   const iniciarVinculacionTarjeta = async () => {
       setIniciandoStripe(true);
       try {
-          const response = await fetch('/api/setup-intent', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ phone: currentUser.phone, name: currentUser.name }),
+          cardRequestRef.current ||= crypto.randomUUID();
+          const data = await prepareTestCard({
+              auth, profile:currentUser, staging:usingStagingFirebase,
+              enabled:import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true', requestId:cardRequestRef.current,
           });
-          const data = await response.json();
-          if (data.clientSecret) {
-              setClientSecret(data.clientSecret);
-              setCustomerId(data.customerId);
-          } else {
-              alert("Error al conectar con el servidor bancario.");
-          }
+          setStripePromise(loadStripe(data.publishableKey));
+          setCardOwner({uid:auth.currentUser.uid,clientId:currentUser.id});
+          setClientSecret(data.clientSecret);
       } catch (err) {
-          alert("Error de conexión. Verifica tu internet.");
+          alert(err.message || 'No se pudo iniciar el registro de la tarjeta de prueba.');
       }
       setIniciandoStripe(false);
   };
@@ -3628,12 +3622,15 @@ function App() {
                     );
                 })()}
 
+                {selectedPaymentTripId && import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true' &&
+                  <StripeTripAuthorization key={currentUser.id+':'+currentUser.authUid+':'+selectedPaymentTripId} tripId={selectedPaymentTripId} profile={currentUser} />}
+
 
                 {currentUser.hasCard ? (
                     <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-3xl p-6 shadow-xl text-white relative overflow-hidden">
                         <div className="absolute top-0 right-0 w-32 h-32 bg-white opacity-5 rounded-full -mr-10 -mt-10"></div>
                         <CreditCard className="w-8 h-8 text-orange-400 mb-6" />
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Método de Pago Activo</p>
+                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Tarjeta registrada · prueba sin cobro</p>
                         <p className="text-xl font-mono tracking-widest">**** **** **** ****</p>
                         <div className="mt-6 flex justify-between items-end">
                             <div><p className="text-[10px] text-slate-400 uppercase font-bold">Titular</p><p className="text-sm font-bold uppercase">{currentUser.name}</p></div>
@@ -3646,13 +3643,13 @@ function App() {
                         <h2 className="text-center font-black text-lg text-slate-800 mb-1">Agrega una Tarjeta</h2>
                         <p className="text-center text-xs text-slate-500 mb-6">Vincula tu tarjeta de débito o crédito para poder solicitar viajes de forma automática.</p>
                         
-                        {!clientSecret ? (
+                        {!clientSecret || cardOwner?.uid !== auth.currentUser?.uid || cardOwner?.clientId !== currentUser.id ? (
                             <button onClick={iniciarVinculacionTarjeta} disabled={iniciandoStripe} className="w-full bg-slate-800 text-white font-black p-4 rounded-xl shadow-lg flex items-center justify-center gap-2 active:scale-95 transition">
                                 {iniciandoStripe ? <Loader2 className="w-5 h-5 animate-spin"/> : <><PlusCircle className="w-5 h-5"/> VINCULAR TARJETA</>}
                             </button>
                         ) : (
                             <Elements stripe={stripePromise} options={{ clientSecret }}>
-                                <TarjetaForm clientSecret={clientSecret} customerId={customerId} currentUser={currentUser} onExito={(updatedUser) => setCurrentUser(updatedUser)} />
+                                <TarjetaForm clientSecret={clientSecret} currentUser={currentUser} onExito={(updatedUser) => { setCurrentUser(updatedUser); setClientSecret(''); cardRequestRef.current=null; }} />
                             </Elements>
                         )}
                     </div>

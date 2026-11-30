@@ -33,7 +33,7 @@ const stagingConfig = {
 export const usingStagingFirebase =
   import.meta.env.VITE_TRIPLOGIX_AUTH_MIGRATION === 'true' &&
   Object.values(stagingConfig).every(value=>typeof value==='string'&&value.trim().length>0) &&
-  stagingConfig.projectId !== 'sistema-transporte-dec9d';
+  stagingConfig.projectId === 'triplogix-auth-staging';
 const firebaseConfig = usingStagingFirebase?stagingConfig:productionFirebaseConfig;
 
 const VAPID_KEY = 'RfcfCzSCQyC5wI1obDI4iGhE9HSjHRGxE_5sy0di42s';

@@ -322,6 +322,16 @@ $tests['temporary Google token must expire within 15 minutes, use staging SA and
     writePrivate($path, jsonEncode($value)); chmod($path, 0644); clearstatcache(); rejects(503, static fn () => $provider->token());
 };
 
+$tests['financial order review is administrator-only and never returns arbitrary private fields'] = static function (): void {
+    [, $db,, $finance, $client, $admin] = fixture();
+    $finance->approveQuote($admin, ['tripId' => 'trip00001','baseFareCents' => 10000]);
+    $db->change('stripeOrders', 'trip00001', ['internalSecret' => 'must-not-leak']);
+    rejects(403, static fn () => $finance->adminOrder($client, ['tripId' => 'trip00001']));
+    $result = $finance->adminOrder($admin, ['tripId' => 'trip00001']);
+    equal($result['tripId'], 'trip00001'); equal($result['routeStatus'], 'Asignada'); equal($result['totalCents'], 10000);
+    check(!isset($result['internalSecret'])); equal($result['livemode'], false);
+};
+
 $failures = 0;
 foreach ($tests as $name => $test) {
     try { $test(); echo 'PASS ' . $name . "\n"; }

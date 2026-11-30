@@ -78,6 +78,14 @@ final class FinancialService
         $this->repository->commit([$old?->write($fields) ?? ['collection' => 'stripeOrders','id' => $trip,'fields' => $fields,'version' => null]]);
         return ['tripId' => $trip,'quote' => $quote,'approvedAt' => $at,'state' => $fields['state']];
     }
+    public function adminOrder(array $actor, array $input): array
+    {
+        $this->admin($actor); [$route, $order] = $this->order(safeId($input['tripId'] ?? null));
+        $allowed = ['tripId','clientId','driverId','state','quote','totalCents','quoteRevision','approvedAt','clientAcceptedAt',
+            'paymentIntentId','finalBaseFareCents','finalApprovedAt','capturedCents','actualStripeFeeCents',
+            'commissionSettledCents','driverSettledCents','settlementTransferId','paidAt','settledAt','financialHold','refundPending','disputeHold','activeOperation'];
+        return array_intersect_key($order->data, array_flip($allowed)) + ['tripId' => $order->id,'routeStatus' => $route->data['status'],'livemode' => false];
+    }
     public function quote(array $actor, array $input): array
     {
         $client = safeId($input['clientId'] ?? null); $this->bound($actor, 'clientes', $client);

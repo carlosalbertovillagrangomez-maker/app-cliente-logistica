@@ -54,6 +54,14 @@ El archivo temporal requiere renovación manual; **no es una solución de autent
 
 ## Contratos HTTP
 
+Cliente y Conductor aceptan ahora `VITE_TRIPLOGIX_API_BASE=https://qa-api.triplogix.org` como origen común. Se mantienen los overrides anteriores para compatibilidad con Preview. El origen debe usar HTTPS y no puede incluir credenciales, ruta, query ni fragmento. Los requests de identidad rechazan redirecciones y no envían cookies.
+
+La billetera Cliente solicita un SetupIntent con `Bearer` de Firebase, ID de expediente vinculado y request ID estable. La clave pública TEST procede del backend y ya no está fijada en el código. Stripe.js confirma la tarjeta; el navegador no escribe `stripeCustomerId`, `paymentMethodId` ni estados financieros con el SDK Firestore. Para el viaje seleccionado, la pantalla consulta la tarifa aprobada del servidor, exige consentimiento por el total exacto, solicita la autorización y usa `confirmCardPayment`, con 3DS administrado por Stripe. No captura ni liquida desde el navegador.
+
+El Despachador incluye una pantalla financiera TEST en su propio repositorio, bajo bandera apagada. Usa una instancia Firebase staging nombrada, identidad con custom claim `admin` y estas APIs para consulta de orden, aprobación inicial/final, captura, liquidación, cancelación, reembolso y reversión. Cuando esa pantalla se habilita para QA, no se montan los listeners ni las asignaciones automáticas del portal heredado. No se concede el rol desde la interfaz. Ambos flujos necesitan pruebas integrales reales antes de habilitarse.
+
+No se cambió la configuración de ningún Preview ni se publicaron frontends en producción. Los archivos `.env.neubox-qa.example` documentan el origen central con banderas apagadas; las seis variables Firebase staging existentes siguen siendo necesarias. El backend aún necesita whitelist CORS por origen exacto en su archivo privado; no usar `*` ni todos los Preview del equipo.
+
 | Ruta | Método | Control |
 | --- | --- | --- |
 | `/api/health`, `/` | GET | Salud sin operación financiera |
@@ -65,6 +73,7 @@ El archivo temporal requiere renovación manual; **no es una solución de autent
 | `/api/setup-intent` | POST | Cliente vinculado; Stripe SetupIntent real de TEST |
 | `/api/stripe/approve-quote` | POST | Administrador financiero |
 | `/api/stripe/quote` | GET | Cotización aprobada del cliente vinculado |
+| `/api/stripe/order` | GET | Consulta de conciliación por administrador; campos permitidos explícitamente |
 | `/api/stripe/accept-quote` | POST | Cliente y consentimiento de precio exacto |
 | `/api/stripe/authorize` | POST | Cliente, tarifa aceptada, conductor verificado |
 | `/api/stripe/approve-final`, `/capture`, `/settle` | POST | Administrador financiero y precondiciones |

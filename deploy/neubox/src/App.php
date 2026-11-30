@@ -4,7 +4,7 @@ namespace Triplogix\Neubox;
 
 final class App
 {
-    private const ACTIONS = ['approve-quote' => 'approveQuote','quote' => 'quote','accept-quote' => 'acceptQuote',
+    private const ACTIONS = ['approve-quote' => 'approveQuote','quote' => 'quote','order' => 'adminOrder','accept-quote' => 'acceptQuote',
         'authorize' => 'authorize','approve-final' => 'approveFinal','capture' => 'capture','settle' => 'settle','cancel' => 'cancel',
         'connect-onboard' => 'onboard','driver-status' => 'driverStatus','refund' => 'refund','reverse-transfer' => 'reverseTransfer'];
     public function __construct(private readonly Config $config, private readonly Transport $http, private readonly Repository $repository,
@@ -50,7 +50,7 @@ final class App
             $migration = str_starts_with($path, '/api/auth-migration/');
             $action = str_starts_with($path, '/api/stripe/') ? substr($path, strlen('/api/stripe/')) : ($path === '/api/setup-intent' ? 'setup-intent' : '');
             requireThat(in_array($path, ['/api/auth-migration/me','/api/auth-migration/claim','/api/setup-intent'], true) || isset(self::ACTIONS[$action]), 404, 'Ruta no disponible');
-            $expectedMethod = in_array($action, ['driver-status','quote'], true) || $path === '/api/auth-migration/me' ? 'GET' : 'POST';
+            $expectedMethod = in_array($action, ['driver-status','quote','order'], true) || $path === '/api/auth-migration/me' ? 'GET' : 'POST';
             requireThat($method === $expectedMethod, 405, 'Método no permitido');
             $authorization = $headers['authorization'] ?? '';
             requireThat(str_starts_with($authorization, 'Bearer '), 401, 'Se requiere Firebase Authentication');
@@ -73,7 +73,7 @@ final class App
     {
         $path = $this->config->privatePath('diagnostics.json'); $cached = null;
         if (is_file($path) && !is_link($path)) { $cached = json_decode((string) file_get_contents($path), true); }
-        if (is_array($cached) && ($cached['expires'] ?? 0) > time()) { return $cached['result']; }
+        if (is_array($cached) && ($cached['expires'] ?? 0) > time() && ($cached['result']['release'] ?? '') === Config::RELEASE) { return $cached['result']; }
         $ready = PHP_VERSION_ID >= 80300;
         foreach (['curl','openssl','json','mbstring','hash'] as $extension) { $ready = $ready && extension_loaded($extension); }
         $tls = [];

@@ -6,7 +6,7 @@ final class Config
 {
     public const PROJECT = 'triplogix-auth-staging';
     public const ACCOUNT = 'triplogix-staging-backend@triplogix-auth-staging.iam.gserviceaccount.com';
-    public const RELEASE = 'neubox-qa-2026-11-29-v1';
+    public const RELEASE = 'neubox-qa-2026-11-29-v2';
     public function __construct(public readonly array $values, public readonly string $privateDirectory)
     {
         requireThat(($values['environment'] ?? 'qa') === 'qa', 423, 'Este paquete solo permite QA');

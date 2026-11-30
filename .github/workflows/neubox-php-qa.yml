@@ -8,6 +8,21 @@ on:
 permissions:
   contents: read
 jobs:
+  client:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/*.test.js
+      - name: Lint API and migration changes
+        run: npx eslint src/triplogixApi.js src/SecureMigrationAccess.jsx src/StripeTripAuthorization.jsx tests/triplogixApi.test.js deploy/neubox/tests/*.mjs
+      - run: npm run build
   php:
     runs-on: ubuntu-latest
     strategy:
