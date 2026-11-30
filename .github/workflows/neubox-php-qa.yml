@@ -20,9 +20,11 @@ jobs:
           cache: npm
       - run: npm ci
       - run: node --test tests/*.test.js
-      - name: Lint API and migration changes
-        run: npx eslint src/triplogixApi.js src/SecureMigrationAccess.jsx src/StripeTripAuthorization.jsx tests/triplogixApi.test.js deploy/neubox/tests/*.mjs
-      - run: npm run build
+      - name: Lint complete repository
+        run: npx eslint .
+      - name: Build application
+        if: always()
+        run: npm run build
   php:
     runs-on: ubuntu-latest
     strategy:
