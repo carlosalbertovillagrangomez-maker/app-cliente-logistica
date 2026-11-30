@@ -102,6 +102,8 @@ export const setupPushNotifications = async ({
   onNotification,
   onAction
 } = {}) => {
+  // Evita registrar tokens operativos desde el proyecto de identidad de prueba.
+  if (usingStagingFirebase) return async () => {};
   const cleanupHandles = [];
 
   if (isNativeApp()) {

@@ -5,7 +5,7 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  globalIgnores(['dist', 'respaldo_cliente_20260717_231255/**']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -30,5 +30,9 @@ export default defineConfig([
   {
     files: ['api/**/*.js', 'handlers/**/*.js', 'server/**/*.js', 'tests/**/*.js', 'deploy/neubox/tests/*.mjs'],
     languageOptions: { globals: globals.node },
+  },
+  {
+    files: ['public/firebase-messaging-sw.js'],
+    languageOptions: { globals: { ...globals.serviceworker, firebase: 'readonly' } },
   },
 ])

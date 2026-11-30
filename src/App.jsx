@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { 
   MapPin, Clock, Calendar, Zap, ChevronRight, User, 
   Mail, Lock, Loader2, LogOut, PlusCircle, History, 
@@ -34,8 +34,8 @@ const libraries = ['places', 'geometry'];
 const playAlertSound = () => {
     try {
         const audio = new Audio('https://assets.mixkit.co/active_storage/sfx/2869/2869-preview.mp3');
-        audio.play().catch(e => console.log("Navegador bloqueó el audio automático"));
-    } catch(e) {}
+        audio.play().catch(() => console.log("Navegador bloqueó el audio automático"));
+    } catch { /* Las alertas visuales siguen disponibles si el dispositivo no reproduce audio. */ }
 };
 
 class TripLogixClientErrorBoundary extends React.Component {
@@ -67,7 +67,7 @@ class TripLogixClientErrorBoundary extends React.Component {
                     createdAt: new Date().toISOString()
                 })
             );
-        } catch (_) {}
+        } catch { /* La pantalla de recuperación sigue disponible aunque no haya almacenamiento local. */ }
     }
 
     recoverApp = () => {
@@ -159,7 +159,7 @@ const getCountryFromTimezone = () => {
         const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || '';
         if (/Bogota|Colombia/i.test(timezone)) return 'Colombia';
         if (/Mexico|Monterrey|Chihuahua|Tijuana|Hermosillo|Mazatlan|Merida|Cancun/i.test(timezone)) return 'México';
-    } catch (_) {}
+    } catch { /* Se conserva la zona horaria predeterminada de México. */ }
     return 'México';
 };
 
@@ -193,7 +193,7 @@ const getTimestampMs = (value) => {
         if (value instanceof Date) return value.getTime();
         const parsed = new Date(value).getTime();
         return Number.isFinite(parsed) ? parsed : null;
-    } catch (e) {
+    } catch {
         return null;
     }
 };
@@ -404,7 +404,7 @@ const formatTripLogixMoney = (value, currency = 'MXN') => {
             minimumFractionDigits: fractionDigits,
             maximumFractionDigits: fractionDigits
         }).format(Number(value) || 0);
-    } catch (e) {
+    } catch {
         return `${(Number(value) || 0).toFixed(fractionDigits)} ${normalizedCurrency}`;
     }
 };
@@ -798,12 +798,6 @@ const getDistanceMeters = (p1, p2) => {
     return 2 * R * Math.atan2(Math.sqrt(h), Math.sqrt(1 - h));
 };
 
-const getSafeMetric = (value, fallback = '--') => {
-    if (value === null || value === undefined || value === '') return fallback;
-    const n = Number(value);
-    if (!Number.isFinite(n)) return fallback;
-    return value;
-};
 
 
 const normalizeHeadingDegrees = (value) => {
@@ -1103,35 +1097,6 @@ const getDriverCarIcon = () => {
     };
 };
 
-const getRemainingWaypointsForClient = (viaje) => {
-    const waypoints = Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [];
-
-    // Se toma el índice más avanzado disponible. Esto evita volver a incluir
-    // paradas que el conductor ya confirmó y reduce diferencias de km/ETA.
-    const evidenceIndexes = [
-        ...(Array.isArray(viaje?.evidenciasLlegada) ? viaje.evidenciasLlegada : []),
-        ...(Array.isArray(viaje?.evidencias) ? viaje.evidencias : [])
-    ]
-        .map(item => Number(item?.stopIndex))
-        .filter(Number.isFinite)
-        .map(index => index + 1);
-
-    const candidates = [
-        Number(viaje?.currentStopIndex),
-        Number(viaje?.nextStopIdx),
-        Number(viaje?.proximityAlert?.stopIndex),
-        ...evidenceIndexes,
-        0
-    ].filter(Number.isFinite);
-
-    const stopIndex = Math.max(0, ...candidates);
-
-    return waypoints
-        .filter((_, idx) => (idx + 1) >= stopIndex)
-        .map(normalizePoint)
-        .filter(Boolean)
-        .slice(0, 23);
-};
 
 // =========================================================================
 // MÉTRICAS OFICIALES EN VIVO
@@ -1259,40 +1224,26 @@ const LiveTrackingMap = ({
     const mapRef = useRef(null);
     const [mapRevision, setMapRevision] = useState(0);
 
-    const driverPoint = normalizePoint(viaje?.currentLocation);
-    const startPoint = normalizePoint(viaje?.startCoords);
-    const endPoint = normalizePoint(viaje?.endCoords);
-    const waypointPoints = (Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [])
-        .map(normalizePoint)
-        .filter(Boolean);
-    const visiblePath = getTrackingPath(viaje);
-    const center = driverPoint || startPoint || visiblePath[0] || fallbackCenter || MAP_CENTER_MX;
-    const metrics = getAuthoritativeLiveMetrics(viaje);
-    const currentStopIndex = Math.max(0, Math.trunc(Number(metrics.stopIndex) || 0));
-    const remainingWaypointPoints = waypointPoints.filter(
-        (_, index) => (index + 1) >= currentStopIndex
+    const driverPoint = useMemo(() => normalizePoint(viaje?.currentLocation), [viaje?.currentLocation]);
+    const startPoint = useMemo(() => normalizePoint(viaje?.startCoords), [viaje?.startCoords]);
+    const endPoint = useMemo(() => normalizePoint(viaje?.endCoords), [viaje?.endCoords]);
+    const waypointPoints = useMemo(() =>
+        (Array.isArray(viaje?.waypointsData) ? viaje.waypointsData : [])
+            .map(normalizePoint).filter(Boolean),
+        [viaje?.waypointsData]
     );
+    const visiblePath = useMemo(() => getTrackingPath(viaje), [viaje]);
+    const center = driverPoint || startPoint || visiblePath[0] || fallbackCenter || MAP_CENTER_MX;
+    const metrics = useMemo(() => getAuthoritativeLiveMetrics(viaje), [viaje]);
+    const currentStopIndex = Math.max(0, Math.trunc(Number(metrics.stopIndex) || 0));
+    const remainingWaypointPoints = useMemo(() => waypointPoints.filter(
+        (_, index) => (index + 1) >= currentStopIndex
+    ), [waypointPoints, currentStopIndex]);
     const liveHeading = normalizeHeadingDegrees(
         viaje?.liveNavigation?.heading ??
         viaje?.liveHeading ??
         0
     );
-
-    const firstPathPoint = visiblePath[0];
-    const middlePathPoint = visiblePath[Math.floor(visiblePath.length / 2)];
-    const lastPathPoint = visiblePath[visiblePath.length - 1];
-
-    const pathSignature = [
-        visiblePath.length,
-        firstPathPoint?.lat,
-        firstPathPoint?.lng,
-        middlePathPoint?.lat,
-        middlePathPoint?.lng,
-        lastPathPoint?.lat,
-        lastPathPoint?.lng,
-        viaje?.liveRouteUpdatedAt,
-        viaje?.liveNavigation?.updatedAt
-    ].join('|');
 
     const adjustMap = useCallback((map) => {
         if (!map || !window.google?.maps) return;
@@ -1351,16 +1302,13 @@ const LiveTrackingMap = ({
     }, [
         expanded,
         followDriver,
-        driverPoint?.lat,
-        driverPoint?.lng,
-        startPoint?.lat,
-        startPoint?.lng,
-        endPoint?.lat,
-        endPoint?.lng,
+        driverPoint,
+        startPoint,
+        endPoint,
         liveHeading,
-        pathSignature,
+        visiblePath,
         currentStopIndex,
-        remainingWaypointPoints.length
+        remainingWaypointPoints
     ]);
 
     const handleLoad = useCallback((map) => {
@@ -1373,7 +1321,7 @@ const LiveTrackingMap = ({
                     window.google.maps.event.trigger(map, 'resize');
                 }
                 adjustMap(map);
-            } catch (_) {}
+            } catch { /* El mapa mantiene su vista actual si no acepta el ajuste de tamaño. */ }
         }, 250);
     }, [adjustMap]);
 
@@ -1392,7 +1340,7 @@ const LiveTrackingMap = ({
                         window.google.maps.event.trigger(mapRef.current, 'resize');
                     }
                     adjustMap(mapRef.current);
-                } catch (_) {}
+                } catch { /* El mapa mantiene su vista actual al volver a la aplicación. */ }
             }, 500);
         };
 
@@ -1412,12 +1360,7 @@ const LiveTrackingMap = ({
         onMetricsChange(viaje.id, metrics);
     }, [
         viaje?.id,
-        metrics.totalDistance,
-        metrics.totalDuration,
-        metrics.nextStopDistance,
-        metrics.nextStopDuration,
-        metrics.isLive,
-        metrics.updatedAt,
+        metrics,
         onMetricsChange
     ]);
 
@@ -1541,18 +1484,18 @@ function App() {
   // --- Datos ---
   const [misViajes, setMisViajes] = useState([]);
   const [dismissedAlerts, setDismissedAlerts] = useState(() => {
-      try { return JSON.parse(localStorage.getItem('triplogix_dismissed_arrival_alerts') || '[]'); } catch (_) { return []; }
+      try { return JSON.parse(localStorage.getItem('triplogix_dismissed_arrival_alerts') || '[]'); } catch { return []; }
   });
   const [activeChatTripId, setActiveChatTripId] = useState(null);
   const [expandedMapTripId, setExpandedMapTripId] = useState(null);
   const [followExpandedMap, setFollowExpandedMap] = useState(true);
-  const [liveTripMetrics, setLiveTripMetrics] = useState({});
+  const [, setLiveTripMetrics] = useState({});
   const [driverDetailsTrip, setDriverDetailsTrip] = useState(null);
   const [driverDetails, setDriverDetails] = useState(null);
   const [driverDetailsLoading, setDriverDetailsLoading] = useState(false);
   const [driverDetailsError, setDriverDetailsError] = useState('');
   const [sharedTripId] = useState(() => {
-      try { return new URLSearchParams(window.location.search).get('trip') || ''; } catch (_) { return ''; }
+      try { return new URLSearchParams(window.location.search).get('trip') || ''; } catch { return ''; }
   });
   const [sharedTrip, setSharedTrip] = useState(null);
   const [sharedTripLoading, setSharedTripLoading] = useState(Boolean(sharedTripId));
@@ -1674,7 +1617,7 @@ function App() {
         setMustChangePassword(Boolean(parsedUser?.passwordResetRequired));
         cargarDatosPerfil(parsedUser);
         if (parsedUser && parsedUser.name) escucharMisViajes(parsedUser.name); 
-      } catch(e) { localStorage.removeItem('client_session'); }
+      } catch { localStorage.removeItem('client_session'); }
     }
   }, []);
 
@@ -2102,7 +2045,7 @@ function App() {
   useEffect(() => {
       try {
           localStorage.setItem('triplogix_dismissed_arrival_alerts', JSON.stringify(dismissedAlerts.slice(-100)));
-      } catch (_) {}
+      } catch { /* El descarte permanece en memoria si el almacenamiento local está bloqueado. */ }
   }, [dismissedAlerts]);
 
   const acknowledgeArrival = async (trip) => {
@@ -2313,7 +2256,7 @@ function App() {
       localStorage.setItem('client_session', JSON.stringify(updatedUser));
       alert("¡Perfil actualizado con éxito!");
       setIsEditingProfile(false);
-    } catch (err) { alert("Error al actualizar perfil."); }
+    } catch { alert("Error al actualizar perfil."); }
     setLoading(false);
   };
 
@@ -2575,13 +2518,13 @@ function App() {
 
   const handleCancelarViaje = async (viajeId) => {
       if (!confirm("¿Estás seguro de que deseas cancelar esta solicitud de viaje?")) return;
-      try { await updateDoc(doc(db, "rutas", viajeId), { status: 'Cancelado' }); } catch (err) { alert("Error al cancelar el viaje."); }
+      try { await updateDoc(doc(db, "rutas", viajeId), { status: 'Cancelado' }); } catch { alert("Error al cancelar el viaje."); }
   };
 
   const enviarMensajeCliente = async () => {
       if (!chatText.trim() || !activeChatTripId) return;
       const msg = { sender: 'Cliente', text: chatText.trim(), time: new Date().toLocaleTimeString('es-419', { hour: '2-digit', minute:'2-digit' }), timestamp: new Date().toISOString() };
-      try { await updateDoc(doc(db, "rutas", activeChatTripId), { chat: arrayUnion(msg) }); setChatText(''); } catch(e) { }
+      try { await updateDoc(doc(db, "rutas", activeChatTripId), { chat: arrayUnion(msg) }); setChatText(''); } catch { alert('No se pudo enviar el mensaje. Inténtalo nuevamente.'); }
   };
 
   // --- LÓGICA DE BILLETERA ---
