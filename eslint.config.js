@@ -28,7 +28,7 @@ export default defineConfig([
   },
   // Módulos privados de Vercel y pruebas: Node.js, no navegador.
   {
-    files: ['api/**/*.js', 'server/**/*.js', 'tests/**/*.js'],
+    files: ['api/**/*.js', 'handlers/**/*.js', 'server/**/*.js', 'tests/**/*.js'],
     languageOptions: { globals: globals.node },
   },
 ])
