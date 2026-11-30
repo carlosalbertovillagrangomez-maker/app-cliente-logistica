@@ -1,3 +1,7 @@
+# Actualización WIF (29/11/2026)
+
+El backend compartido Cliente Preview usa identidad temporal Vercel OIDC → Google STS → IAM Credentials → Firestore. No se genera ni configura una clave privada JSON. La cuenta y proveedor están fijados exclusivamente a triplogix-auth-staging, proyecto 932126690715, pool triplogix-vercel-staging, proveedor vercel-cliente-preview, cuenta triplogix-staging-backend. Conductor consume el backend Cliente; no necesita duplicar credenciales ni endpoints. Requiere OIDC habilitado en Vercel, IAM Credentials y STS habilitados, permiso de suplantación y acceso mínimo Firestore. No activar pagos hasta verificar reglas, datos ficticios y pruebas E2E. Producción y claves Stripe live siguen bloqueadas. La prueba de unidad usa respuestas simuladas; no sustituye una comprobación real.
+
 # Seguridad crítica — SOLO FIREBASE STAGING (actualización 29/11)
 
 El piloto **NO** debe crear identidades ni escribir vínculos en \`sistema-transporte-dec9d\` (Firebase operativo). El panel de acceso seguro queda BLOQUEADO si la app no tiene las SEIS variables de un proyecto Firebase staging distinto y \`VITE_TRIPLOGIX_AUTH_MIGRATION=true\`. El backend rechaza \`FIREBASE_PROJECT_ID=sistema-transporte-dec9d\`, incluso desde Vercel Preview.
@@ -15,7 +19,7 @@ Crear primero un proyecto Firebase separado, por ejemplo \`triplogix-staging-...
 
 **Backend Cliente Vercel Preview**:
 - \`FIREBASE_PROJECT_ID\` debe ser el mismo proyecto STAGING, distinto al operativo.
-- \`FIREBASE_SERVICE_ACCOUNT_JSON\` debe pertenecer al proyecto STAGING.
+- \`IDENTIDAD_TEMPORAL_WIF (sin variable JSON)\` debe pertenecer al proyecto STAGING.
 - \`TRIPLOGIX_AUTH_MIGRATION_ENABLED=true\`, \`TRIPLOGIX_MIGRATION_SIGNING_KEY\` y \`TRIPLOGIX_MIGRATION_ALLOWED_ORIGINS\` según el resto de esta guía.
 
 La configuración Firebase histórica se conserva para las aplicaciones actuales y para operar sin activar el piloto. La creación de identidades reales del proyecto operativo y el corte definitivo del login antiguo requerirán una migración posterior, explícitamente autorizada, con reglas auditadas y plan de recuperación.
@@ -77,7 +81,7 @@ Una identidad FirebaseAuth nueva y verificada se vincula a una ficha existente e
      \`node -e "console.log(require('crypto').randomBytes(32).toString('base64url'))"\`
    - \`TRIPLOGIX_MIGRATION_ALLOWED_ORIGINS\`: URL exacta de Preview del Conductor (y de Cliente si aplica), separados por coma. No usar '*'.
    - \`FIREBASE_PROJECT_ID=sistema-transporte-dec9d\`
-   - \`FIREBASE_SERVICE_ACCOUNT_JSON\`: cuenta de servicio de permisos mínimos, nunca publicar.
+   - \`IDENTIDAD_TEMPORAL_WIF (sin variable JSON)\`: cuenta de servicio de permisos mínimos, nunca publicar.
    - \`VITE_TRIPLOGIX_AUTH_MIGRATION=true\` para mostrar panel.
    - No configurar claves live de Stripe.
 4. Conductor Vercel PREVIEW:

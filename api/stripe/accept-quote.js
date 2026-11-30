@@ -1,5 +1,6 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifyBoundUser,getDocument,patchDocument,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
     const clientId=safeId(req.body?.clientId),tripId=safeId(req.body?.tripId);
@@ -15,4 +16,4 @@ export default async function handler(req,res){
     await patchDocument('stripeOrders',tripId,{clientAcceptedAt,state:'accepted_by_client'});
     return res.status(200).json({tripId,clientAcceptedAt,amountCents:order.totalCents,currency:'mxn'});
   }catch(error){return errorReply(res,error);}
-}
+});

@@ -1,3 +1,4 @@
+import {workloadIdentityConfigured} from '../stripe/workloadIdentity.js';
 import {PaymentAccessError,verifiedIdentity,getDocument,firestoreToken} from '../stripe/security.js';
 import {verifyInvite,normalizeEmail} from './invite.js';
 
@@ -7,7 +8,7 @@ export const authMigrationEnabled=()=>process.env.VERCEL_ENV==='preview'&&
   process.env.FIREBASE_PROJECT_ID!=='sistema-transporte-dec9d';
 export function requireMigration(){
   if(!authMigrationEnabled())throw new PaymentAccessError(423,'Migración segura disponible únicamente en Preview');
-  if(!process.env.FIREBASE_PROJECT_ID||!process.env.FIREBASE_SERVICE_ACCOUNT_JSON||
+  if(!workloadIdentityConfigured()||
      !process.env.TRIPLOGIX_MIGRATION_SIGNING_KEY)
     throw new PaymentAccessError(503,'No están configuradas las credenciales seguras de migración');
 }

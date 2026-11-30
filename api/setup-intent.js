@@ -1,8 +1,9 @@
+import {withWorkloadIdentity} from '../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifyBoundUser,getDocument,patchDocument,PaymentAccessError,errorReply} from '../server/stripe/security.js';
 import {testStripe} from '../server/stripe/operations.js';
 // Sustituye el archivo inválido src/api/setup-intent.js de la versión previa.
 // Nunca acepta teléfono o customerId arbitrarios como prueba de identidad.
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
     const clientId=safeId(req.body?.clientId);
@@ -28,4 +29,4 @@ export default async function handler(req,res){
     });
     return res.status(200).json({clientSecret:intent.client_secret,customerId:customer.id,sandbox:true});
   }catch(error){return errorReply(res,error);}
-}
+});

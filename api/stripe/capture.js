@@ -1,6 +1,7 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifiedIdentity,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
 import {captureTrip,testStripe} from '../../server/stripe/operations.js';
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
     const actor=await verifiedIdentity(req);
@@ -9,4 +10,4 @@ export default async function handler(req,res){
     const result=await captureTrip({tripId,adminUid:actor.uid,stripe:testStripe()});
     return res.status(200).json({...result,livemode:false});
   }catch(error){return errorReply(res,error);}
-}
+});

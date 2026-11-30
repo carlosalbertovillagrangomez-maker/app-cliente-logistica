@@ -1,3 +1,4 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {requireSandbox,PaymentAccessError,errorReply,getDocument,patchDocument} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
 
@@ -23,7 +24,7 @@ const eventStatus=status=>{
     default:return 'pending';
   }
 };
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     if(req.method!=='POST')throw new PaymentAccessError(405,'Método no permitido');
     requireSandbox();
@@ -63,4 +64,4 @@ export default async function handler(req,res){
     });
     return res.status(200).json({received:true});
   }catch(error){return errorReply(res,error);}
-}
+});

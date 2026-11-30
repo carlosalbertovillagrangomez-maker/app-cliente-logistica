@@ -1,6 +1,7 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifyBoundUser,getDocument,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   cors(req,res);
   if(req.method==='OPTIONS')return res.status(204).end();
   try{
@@ -19,4 +20,4 @@ export default async function handler(req,res){
       requirementsDue:(account.requirements?.currently_due||[]).length,livemode:false
     });
   }catch(error){return errorReply(res,error);}
-}
+});

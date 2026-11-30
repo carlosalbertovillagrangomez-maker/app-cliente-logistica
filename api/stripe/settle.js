@@ -1,8 +1,9 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifiedIdentity,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
 import {settleCapturedTrip} from '../../server/stripe/settlement.js';
 
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
     const actor=await verifiedIdentity(req);
@@ -14,4 +15,4 @@ export default async function handler(req,res){
     res.setHeader('Cache-Control','no-store');
     return res.status(200).json(result);
   }catch(error){return errorReply(res,error);}
-}
+});

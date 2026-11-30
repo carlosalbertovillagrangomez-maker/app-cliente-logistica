@@ -1,6 +1,7 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifyBoundUser,getDocument,patchDocument,PaymentAccessError,errorReply,cors} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   cors(req,res);
   if(req.method==='OPTIONS')return res.status(204).end();
   try{
@@ -31,4 +32,4 @@ export default async function handler(req,res){
     });
     return res.status(200).json({url:link.url,expiresAt:link.expires_at,sandbox:true});
   }catch(error){return errorReply(res,error);}
-}
+});

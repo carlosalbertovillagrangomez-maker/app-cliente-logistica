@@ -1,6 +1,7 @@
+import {withWorkloadIdentity} from '../../server/stripe/workloadIdentity.js';
 import {method,requireSandbox,safeId,verifiedIdentity,verifyBoundUser,getDocument,PaymentAccessError,errorReply} from '../../server/stripe/security.js';
 import {testStripe} from '../../server/stripe/operations.js';
-export default async function handler(req,res){
+export default withWorkloadIdentity(async function handler(req,res){
   try{
     method(req,'POST');requireSandbox();
     const tripId=safeId(req.body?.tripId);
@@ -28,4 +29,4 @@ export default async function handler(req,res){
     // El webhook firmado es la fuente financiera definitiva.
     return res.status(200).json({id:canceled.id,status:canceled.status,livemode:false});
   }catch(error){return errorReply(res,error);}
-}
+});
