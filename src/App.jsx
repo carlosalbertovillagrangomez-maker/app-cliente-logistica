@@ -3,7 +3,7 @@ import {
   MapPin, Clock, Calendar, Zap, ChevronRight, User, 
   Mail, Lock, Loader2, LogOut, PlusCircle, History, 
   Car, ShieldCheck, CheckCircle, Navigation, Phone, 
-  Settings, X, Trash2, BellRing, Briefcase, MessageSquare, Send, CreditCard, CheckCircle2, FileText, Download, Share2, LocateFixed
+  Settings, X, Trash2, BellRing, Briefcase, MessageSquare, Send, CheckCircle2, FileText, Download, Share2, LocateFixed
 } from 'lucide-react';
 import { db, auth, usingStagingFirebase, setupPushNotifications } from './firebase';
 import { signOut } from 'firebase/auth';
@@ -16,12 +16,6 @@ import { Share } from '@capacitor/share';
 // --- GOOGLE MAPS ---
 import { GoogleMap, useJsApiLoader, Autocomplete, Marker, Polyline } from '@react-google-maps/api';
 
-// --- STRIPE ---
-import { loadStripe } from '@stripe/stripe-js/pure';
-import StripeConnectSandboxPreview from './StripeConnectSandboxPreview.jsx';
-import {prepareTestCard} from './triplogixApi.js';
-import StripeTripAuthorization from './StripeTripAuthorization.jsx';
-import { Elements, CardElement, useStripe, useElements } from '@stripe/react-stripe-js';
 import { jsPDF } from 'jspdf';
 
 const GOOGLE_MAPS_API_KEY = "AIzaSyA-t6YcuPK1PdOoHZJOyOsw6PK0tCDJrn0"; 
@@ -662,59 +656,6 @@ const shareTripLogixReceiptPdf = async (route) => {
 };
 
 
-// =========================================================================
-// COMPONENTE: FORMULARIO DE TARJETA STRIPE
-// =========================================================================
-const TarjetaForm = ({ clientSecret, currentUser, onExito }) => {
-    const stripe = useStripe();
-    const elements = useElements();
-    const [cargando, setCargando] = useState(false);
-    const [error, setError] = useState('');
-
-    const handleSubmit = async (e) => {
-        e.preventDefault();
-        if (!stripe || !elements) return;
-        if (!usingStagingFirebase || !auth.currentUser?.emailVerified || currentUser.authUid !== auth.currentUser.uid) {
-            setError('Se requiere tu identidad Firebase verificada.');
-            return;
-        }
-        setCargando(true); setError('');
-        try {
-        const { setupIntent, error: stripeError } = await stripe.confirmCardSetup(clientSecret, {
-            payment_method: {
-                card: elements.getElement(CardElement),
-                billing_details: { name: currentUser.name, phone: currentUser.phone },
-            },
-        });
-
-        if (stripeError) {
-            setError(stripeError.message);
-            setCargando(false);
-        } else if (setupIntent?.status === 'succeeded' && setupIntent.livemode === false) {
-            // Display-only state. Stripe owns the card; no SDK write to financial fields.
-            onExito({ ...currentUser, hasCard: true });
-        } else {
-            setError('Stripe todavía no confirmó el registro de la tarjeta de prueba.');
-        }
-        } catch { setError('No se pudo confirmar la tarjeta. Inténtalo nuevamente.'); }
-        finally { setCargando(false); }
-    };
-
-    return (
-        <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="p-4 border border-slate-300 rounded-xl bg-white shadow-sm">
-                <CardElement options={{
-                    style: { base: { fontSize: '16px', color: '#1e293b', '::placeholder': { color: '#94a3b8' } }, invalid: { color: '#ef4444' } }
-                }} />
-            </div>
-            {error && <p className="text-red-500 text-xs font-bold text-center">{error}</p>}
-            <button type="submit" disabled={!stripe || cargando} className="w-full bg-orange-500 text-white font-black p-3.5 rounded-xl shadow-lg shadow-orange-500/30 flex justify-center items-center gap-2 active:scale-95 transition hover:bg-orange-600">
-                {cargando ? <Loader2 className="w-5 h-5 animate-spin"/> : <><ShieldCheck className="w-5 h-5"/> GUARDAR TARJETA SEGURA</>}
-            </button>
-            <p className="text-[10px] text-center text-slate-400 font-bold uppercase mt-2">Pagos procesados de forma segura por Stripe Inc.</p>
-        </form>
-    );
-};
 
 
 // =========================================================================
@@ -1508,13 +1449,6 @@ function App() {
   const reassignmentInProgressRef = useRef(new Set());
   const tripsUnsubscribeRef = useRef(null);
 
-  // --- Billetera ---
-  const [clientSecret, setClientSecret] = useState('');
-  const [stripePromise, setStripePromise] = useState(null);
-  const [cardOwner, setCardOwner] = useState(null);
-  const cardRequestRef = useRef(null);
-  const [iniciandoStripe, setIniciandoStripe] = useState(false);
-  const [selectedPaymentTripId, setSelectedPaymentTripId] = useState(null);
 
   const { isLoaded } = useJsApiLoader({ id: 'google-map-script', googleMapsApiKey: GOOGLE_MAPS_API_KEY, libraries, language: 'es' });
   const originRef = useRef(null);
@@ -2089,10 +2023,6 @@ function App() {
       }
   };
 
-  const openPaymentForTrip = (trip) => {
-      setSelectedPaymentTripId(trip?.id || null);
-      setActiveTab('billetera');
-  };
 
   // --- CONTROL DE ALERTAS SONORAS ---
   useEffect(() => {
@@ -2530,23 +2460,6 @@ function App() {
       try { await updateDoc(doc(db, "rutas", activeChatTripId), { chat: arrayUnion(msg) }); setChatText(''); } catch { alert('No se pudo enviar el mensaje. Inténtalo nuevamente.'); }
   };
 
-  // --- LÓGICA DE BILLETERA ---
-  const iniciarVinculacionTarjeta = async () => {
-      setIniciandoStripe(true);
-      try {
-          cardRequestRef.current ||= crypto.randomUUID();
-          const data = await prepareTestCard({
-              auth, profile:currentUser, staging:usingStagingFirebase,
-              enabled:import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true', requestId:cardRequestRef.current,
-          });
-          setStripePromise(loadStripe(data.publishableKey));
-          setCardOwner({uid:auth.currentUser.uid,clientId:currentUser.id});
-          setClientSecret(data.clientSecret);
-      } catch (err) {
-          alert(err.message || 'No se pudo iniciar el registro de la tarjeta de prueba.');
-      }
-      setIniciandoStripe(false);
-  };
 
   if (sharedTripId) {
       const sharedMetrics = sharedTrip ? getAuthoritativeLiveMetrics(sharedTrip) : null;
@@ -3529,15 +3442,6 @@ function App() {
                         >
                           <Share2 className="w-4 h-4" /> Compartir
                         </button>
-                        {!isCorporate && !['Pagado', 'paid', 'Completado'].includes(String(viaje.paymentStatus || '')) && (
-                          <button
-                            type="button"
-                            onClick={() => openPaymentForTrip(viaje)}
-                            className="col-span-2 sm:col-span-1 p-3 rounded-xl bg-green-600 text-white font-black text-[10px] uppercase tracking-widest flex items-center justify-center gap-2 active:scale-95 transition"
-                          >
-                            <CreditCard className="w-4 h-4" /> Ir a pagos
-                          </button>
-                        )}
                       </div>
                     )}
                   </div>
@@ -3547,67 +3451,11 @@ function App() {
           </div>
         )}
 
-        {/* --- PESTAÑA: BILLETERA --- */}
-        {activeTab === 'billetera' && (
-            <div className="p-5 animate-[fadeIn_0.3s_ease-out]">
-                <h1 className="text-2xl font-black text-slate-800 tracking-tight mb-2">Billetera</h1>
-                <p className="text-sm text-slate-500 mb-6">Administra tus métodos de pago para los viajes.</p>
-                {import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true' && <StripeConnectSandboxPreview />}
-
-                {selectedPaymentTripId && (() => {
-                    const paymentTrip = misViajes.find(item => item.id === selectedPaymentTripId);
-                    if (!paymentTrip) return null;
-                    const receipt = buildTripLogixReceipt(paymentTrip);
-                    return (
-                        <div className="mb-5 bg-green-50 border border-green-200 rounded-2xl p-4">
-                            <p className="text-[10px] font-black uppercase tracking-widest text-green-700">Viaje seleccionado</p>
-                            <p className="text-sm font-bold text-slate-800 mt-1">{(paymentTrip.start || 'Origen').split(',')[0]} → {(paymentTrip.end || 'Destino').split(',')[0]}</p>
-                            <p className="text-xl font-black text-green-700 mt-2">{formatTripLogixMoney(receipt.pricing.total, receipt.pricing.currency)}</p>
-                            <p className="text-[10px] font-bold text-slate-500 mt-1">Vincula o revisa tu método de pago. El cargo automático requiere el backend de cobro de Stripe.</p>
-                        </div>
-                    );
-                })()}
-
-                {selectedPaymentTripId && import.meta.env.VITE_TRIPLOGIX_STRIPE_SANDBOX === 'true' &&
-                  <StripeTripAuthorization key={currentUser.id+':'+currentUser.authUid+':'+selectedPaymentTripId} tripId={selectedPaymentTripId} profile={currentUser} />}
-
-
-                {currentUser.hasCard ? (
-                    <div className="bg-gradient-to-br from-slate-800 to-slate-900 rounded-3xl p-6 shadow-xl text-white relative overflow-hidden">
-                        <div className="absolute top-0 right-0 w-32 h-32 bg-white opacity-5 rounded-full -mr-10 -mt-10"></div>
-                        <CreditCard className="w-8 h-8 text-orange-400 mb-6" />
-                        <p className="text-xs font-bold text-slate-400 uppercase tracking-widest mb-1">Tarjeta registrada · prueba sin cobro</p>
-                        <p className="text-xl font-mono tracking-widest">**** **** **** ****</p>
-                        <div className="mt-6 flex justify-between items-end">
-                            <div><p className="text-[10px] text-slate-400 uppercase font-bold">Titular</p><p className="text-sm font-bold uppercase">{currentUser.name}</p></div>
-                            <CheckCircle2 className="w-6 h-6 text-green-400" />
-                        </div>
-                    </div>
-                ) : (
-                    <div className="bg-white p-6 rounded-3xl shadow-sm border border-slate-200">
-                        <div className="w-16 h-16 bg-slate-100 text-slate-800 rounded-full flex items-center justify-center mx-auto mb-4"><CreditCard className="w-8 h-8"/></div>
-                        <h2 className="text-center font-black text-lg text-slate-800 mb-1">Agrega una Tarjeta</h2>
-                        <p className="text-center text-xs text-slate-500 mb-6">Vincula tu tarjeta de débito o crédito para poder solicitar viajes de forma automática.</p>
-                        
-                        {!clientSecret || cardOwner?.uid !== auth.currentUser?.uid || cardOwner?.clientId !== currentUser.id ? (
-                            <button onClick={iniciarVinculacionTarjeta} disabled={iniciandoStripe} className="w-full bg-slate-800 text-white font-black p-4 rounded-xl shadow-lg flex items-center justify-center gap-2 active:scale-95 transition">
-                                {iniciandoStripe ? <Loader2 className="w-5 h-5 animate-spin"/> : <><PlusCircle className="w-5 h-5"/> VINCULAR TARJETA</>}
-                            </button>
-                        ) : (
-                            <Elements stripe={stripePromise} options={{ clientSecret }}>
-                                <TarjetaForm clientSecret={clientSecret} currentUser={currentUser} onExito={(updatedUser) => { setCurrentUser(updatedUser); setClientSecret(''); cardRequestRef.current=null; }} />
-                            </Elements>
-                        )}
-                    </div>
-                )}
-            </div>
-        )}
       </div>
 
       <div className="fixed bottom-0 left-0 right-0 bg-white border-t border-slate-200 px-6 py-4 flex justify-around items-center pb-safe shadow-[0_-10px_40px_rgba(0,0,0,0.05)] rounded-t-3xl z-20">
         <button onClick={() => setActiveTab('pedir')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'pedir' ? 'text-orange-500 scale-110' : 'text-slate-400 hover:text-slate-600'}`}><PlusCircle className={`w-6 h-6 ${activeTab === 'pedir' && 'fill-orange-50'}`} /><span className="text-[10px] font-black uppercase tracking-widest">Pedir</span></button>
         <button onClick={() => setActiveTab('historial')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'historial' ? 'text-orange-500 scale-110' : 'text-slate-400 hover:text-slate-600'}`}><History className={`w-6 h-6 ${activeTab === 'historial' && 'fill-orange-50'}`} /><span className="text-[10px] font-black uppercase tracking-widest">Viajes</span></button>
-        <button onClick={() => setActiveTab('billetera')} className={`flex flex-col items-center gap-1 transition-all ${activeTab === 'billetera' ? 'text-orange-500 scale-110' : 'text-slate-400 hover:text-slate-600'}`}><CreditCard className={`w-6 h-6 ${activeTab === 'billetera' && 'fill-orange-50'}`} /><span className="text-[10px] font-black uppercase tracking-widest">Pagos</span></button>
       </div>
     </div>
   );

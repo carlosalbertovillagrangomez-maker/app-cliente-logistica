@@ -1,0 +1,48 @@
+name: Android AAB sin pagos - Cliente (candidato bloqueado para producción)
+on:
+  push:
+    branches: [release/android-sin-pagos-2026-11-30]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      VITE_TRIPLOGIX_STRIPE_SANDBOX: 'false'
+      VITE_TRIPLOGIX_AUTH_MIGRATION: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: npm ci
+      - name: Verify payment entry points absent
+        run: |
+          if grep -Eq 'StripeTripAuthorization|StripeConnectSandboxPreview|StripeConnectDriverSandbox|iniciarVinculacionTarjeta|openPaymentForTrip|prepareTestCard' src/App.jsx; then exit 1; fi
+      - name: Lint
+        run: npm run lint
+      - name: Build web assets
+        run: npm run build
+      - run: npx cap sync android
+      - run: sed -i '/^org.gradle.java.home=/d' android/gradle.properties
+      - name: Compile Android release bundle
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew bundleRelease --no-daemon
+          unzip -t app/build/outputs/bundle/release/app-release.aab >/dev/null
+      - name: Upload unsigned candidate (requires original upload key)
+        uses: actions/upload-artifact@v4
+        with:
+          name: TRIPLOGIX-Cliente-1.1.1-20261130-SIN-PAGOS-CANDIDATO-SIN-FIRMA
+          path: android/app/build/outputs/bundle/release/app-release.aab
+          if-no-files-found: error
