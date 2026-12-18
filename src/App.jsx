@@ -1,3 +1,4 @@
+import WhatsAppConsent from './WhatsAppConsent.jsx';
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { 
   MapPin, Clock, Calendar, Zap, ChevronRight, User, 
@@ -3126,7 +3127,7 @@ function App() {
 
       {isEditingProfile && (
         <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-[fadeIn_0.2s_ease-out]">
-            <div className="bg-white w-full max-w-sm rounded-3xl p-6 shadow-2xl">
+            <div className="bg-white w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-3xl p-6 shadow-2xl">
                 <div className="flex justify-between items-center mb-6"><h2 className="text-lg font-black text-slate-800">Mi Perfil</h2><button onClick={() => setIsEditingProfile(false)} className="p-2 bg-slate-100 text-slate-500 hover:bg-slate-200 rounded-full transition"><X className="w-5 h-5"/></button></div>
                 <form onSubmit={handleUpdateProfile} className="space-y-4">
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Nombre</label><input type="text" className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-orange-500" value={name} onChange={e=>setName(e.target.value)} required /></div>
@@ -3135,6 +3136,7 @@ function App() {
                     <div><label className="text-[10px] font-bold text-slate-400 uppercase ml-1">Contraseña</label><input type="text" className="w-full p-3 mt-1 rounded-xl bg-slate-50 border border-slate-200 text-sm outline-none focus:border-orange-500" value={password} onChange={e=>setPassword(e.target.value)} required /></div>
                     <button type="submit" disabled={loading} className="w-full bg-slate-800 hover:bg-slate-900 text-white font-black p-3.5 rounded-xl flex items-center justify-center transition shadow-lg shadow-slate-800/30 mt-2">{loading ? <Loader2 className="w-5 h-5 animate-spin" /> : 'GUARDAR CAMBIOS'}</button>
                 </form>
+                <div className="mt-4"><WhatsAppConsent key={`${currentUser?.id}:${currentUser?.phone}`} role="passenger" accountId={currentUser?.id} accountPhone={currentUser?.phone} /></div>
             </div>
         </div>
       )}
